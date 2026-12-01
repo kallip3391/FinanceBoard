@@ -6,7 +6,8 @@ import {
   TrendingDown, 
   Layers, 
   BarChart2, 
-  RefreshCw 
+  RefreshCw,
+  ArrowLeftRight
 } from "lucide-react";
 import {
   AreaChart,
@@ -75,10 +76,11 @@ function AnimatedRollingNumber({
   prefix = "",
   suffix = "",
   formatFn,
-  emptyText = "-"
+  emptyText = "-",
+  animateOnMount = false
 }) {
   const spanRef = useRef(null);
-  const prevValueRef = useRef(value != null && !isNaN(value) ? Number(value) : null);
+  const prevValueRef = useRef(animateOnMount ? 0 : (value != null && !isNaN(value) ? Number(value) : null));
   const isFirstMountRef = useRef(true);
 
   // 값 포맷터 헬퍼
@@ -107,12 +109,15 @@ function AnimatedRollingNumber({
 
     const endVal = Number(value);
 
-    // 컴포넌트 첫 마운트 시 (최초 1회 백테스트 실행 시: 즉시 최종값 표시)
+    // 컴포넌트 첫 마운트 시 (animateOnMount가 true면 0부터 롤링, 아니면 즉시 최종값 표시)
     if (isFirstMountRef.current) {
       isFirstMountRef.current = false;
-      if (spanRef.current) spanRef.current.textContent = format(endVal);
-      prevValueRef.current = endVal;
-      return;
+      if (!animateOnMount) {
+        if (spanRef.current) spanRef.current.textContent = format(endVal);
+        prevValueRef.current = endVal;
+        return;
+      }
+      prevValueRef.current = 0;
     }
 
     const startVal = prevValueRef.current != null ? prevValueRef.current : endVal;
@@ -149,7 +154,7 @@ function AnimatedRollingNumber({
     };
   }, [value, duration]);
 
-  const initialNum = value != null && !isNaN(value) ? Number(value) : null;
+  const initialNum = value != null && !isNaN(value) ? (animateOnMount ? 0 : Number(value)) : null;
   return <span ref={spanRef}>{format(initialNum)}</span>;
 }
 
@@ -175,8 +180,10 @@ const BacktestDashboard = memo(function BacktestDashboard({
   isMounted,
   formatWon
 }) {
+  const [showBenchmarkAsset, setShowBenchmarkAsset] = useState(false);
   const summary = resultData?.summary;
   const chartSeries = useMemo(() => resultData?.chartSeries || [], [resultData?.chartSeries]);
+  const lastChartPoint = chartSeries.length > 0 ? chartSeries[chartSeries.length - 1] : null;
   const annualReturns = resultData?.annualReturns || [];
 
   // X축 연도 첫 등장 데이터에만 YYYY 표시 (첫 번째 연도는 겹침 방지를 위해 제외)
@@ -470,58 +477,145 @@ const BacktestDashboard = memo(function BacktestDashboard({
               </div>
             </div>
 
-            {/* ④ 벤치마크 상관계수 (r) */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 py-3.5 px-3.5 sm:px-4 shadow-xs flex flex-col justify-between hover:border-slate-300 transition-colors h-[162px] min-h-[162px] max-h-[162px] shrink-0 animate-card-entrance stagger-3 relative hover:z-30">
+            {/* ④ 벤치마크 상관계수 (r) <-> ⑤ 벤치마크 최종자산 전환 카드 */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setShowBenchmarkAsset((prev) => !prev)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setShowBenchmarkAsset((prev) => !prev);
+                }
+              }}
+              className="bg-white rounded-2xl border border-slate-200/80 py-3.5 px-3.5 sm:px-4 shadow-xs flex flex-col justify-between hover:border-slate-300 transition-all h-[162px] min-h-[162px] max-h-[162px] shrink-0 animate-card-entrance stagger-3 relative hover:z-30 cursor-pointer active:scale-[0.99] select-none"
+            >
               <div>
-                <div className="flex items-center justify-between text-slate-500 mb-1.5">
-                  <span className="text-xs font-bold text-slate-600 tracking-tight">④ 벤치마크 상관계수 (r)</span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200/80">
-                    지수 추종도
+                <div className="flex items-center justify-between text-slate-500 mb-1 gap-1.5">
+                  <span
+                    key={showBenchmarkAsset ? "desk-bench-title-asset" : "desk-bench-title-corr"}
+                    className="text-xs font-bold text-slate-600 tracking-tight truncate animate-header-switch"
+                  >
+                    {showBenchmarkAsset ? "⑤ 벤치마크 최종자산" : "④ 벤치마크 상관계수 (r)"}
                   </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span
+                      key={showBenchmarkAsset ? "desk-bench-pill-asset" : "desk-bench-pill-corr"}
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200/80 animate-header-switch"
+                    >
+                      {showBenchmarkAsset ? "원화 합산" : "지수 추종도"}
+                    </span>
+                    <span className="w-5 h-5 rounded-md bg-purple-50 text-purple-600 border border-purple-200/70 flex items-center justify-center">
+                      <ArrowLeftRight size={11} strokeWidth={2.4} />
+                    </span>
+                  </div>
                 </div>
-                <div className="flex justify-end">
-                  <div className="relative group inline-block cursor-help">
-                    <div className="flex flex-col items-end space-y-1">
-                      <div className="flex items-center justify-between w-[125px] leading-tight">
-                        <span className={`text-xs sm:text-sm font-bold transition-colors ${benchmarks.includes("SPY") ? "text-purple-950" : "text-slate-400"}`}>
-                          S&P500
-                        </span>
-                        <span 
-                          key={benchmarks.includes("SPY") ? "spy-on" : "spy-off"}
-                          className={`w-12 text-right text-base sm:text-lg font-black transition-colors ${benchmarks.includes("SPY") && summary?.rSpy !== undefined && summary?.rSpy !== null ? "text-purple-700" : "text-slate-300 font-normal"}`}
+
+                <div className="relative group w-full">
+                  <div className="w-full space-y-0.5 tabular-nums">
+                    {/* S&P500 */}
+                    <div className="h-[27px] flex items-start justify-between gap-2">
+                      <span className={`text-xs sm:text-sm font-bold transition-colors shrink-0 ${benchmarks.includes("SPY") ? "text-purple-950" : "text-slate-400"}`}>
+                        S&amp;P500
+                      </span>
+                      {!showBenchmarkAsset ? (
+                        <span
+                          key={benchmarks.includes("SPY") ? "desk-spy-corr-on" : "desk-spy-corr-off"}
+                          className={`text-right text-base sm:text-lg font-black leading-[1.15] transition-colors animate-header-switch ${benchmarks.includes("SPY") && summary?.rSpy !== undefined && summary?.rSpy !== null ? "text-purple-700" : "text-slate-300 font-normal"}`}
                         >
                           {benchmarks.includes("SPY") && summary?.rSpy !== undefined && summary?.rSpy !== null ? (
                             <AnimatedRollingNumber
                               value={summary?.rSpy}
                               decimals={2}
+                              duration={550}
+                              animateOnMount={true}
                             />
                           ) : "-"}
                         </span>
-                      </div>
-                      <div className="flex items-center justify-between w-[125px] leading-tight">
-                        <span className={`text-xs sm:text-sm font-bold transition-colors ${benchmarks.includes("QQQ") ? "text-purple-950" : "text-slate-400"}`}>
-                          나스닥 100
-                        </span>
-                        <span 
-                          key={benchmarks.includes("QQQ") ? "qqq-on" : "qqq-off"}
-                          className={`w-12 text-right text-base sm:text-lg font-black transition-colors ${benchmarks.includes("QQQ") && summary?.rQqq !== undefined && summary?.rQqq !== null ? "text-purple-700" : "text-slate-300 font-normal"}`}
+                      ) : benchmarks.includes("SPY") && lastChartPoint?.spy != null ? (
+                        <div key="desk-spy-asset" className="text-right min-w-0 leading-[1.15] animate-header-switch">
+                          <div className="text-xs sm:text-[13px] font-black text-purple-700 truncate">
+                            <AnimatedRollingNumber
+                              value={lastChartPoint.spy}
+                              formatFn={(val) => formatExactWon(val)}
+                              duration={550}
+                              animateOnMount={true}
+                            />
+                          </div>
+                          <div className={`text-[10px] font-extrabold ${(summary?.spyTotalReturn ?? 0) >= 0 ? "text-rose-500" : "text-blue-500"}`}>
+                            (
+                            <AnimatedRollingNumber
+                              value={summary?.spyTotalReturn ?? 0}
+                              decimals={1}
+                              showSign={true}
+                              suffix="%"
+                              duration={550}
+                              animateOnMount={true}
+                            />
+                            )
+                          </div>
+                        </div>
+                      ) : (
+                        <span key="desk-spy-asset-empty" className="text-base sm:text-lg font-normal text-slate-300 leading-[1.15] animate-header-switch">-</span>
+                      )}
+                    </div>
+
+                    {/* 나스닥100 */}
+                    <div className="h-[27px] flex items-start justify-between gap-2">
+                      <span className={`text-xs sm:text-sm font-bold transition-colors shrink-0 ${benchmarks.includes("QQQ") ? "text-purple-950" : "text-slate-400"}`}>
+                        나스닥100
+                      </span>
+                      {!showBenchmarkAsset ? (
+                        <span
+                          key={benchmarks.includes("QQQ") ? "desk-qqq-corr-on" : "desk-qqq-corr-off"}
+                          className={`text-right text-base sm:text-lg font-black leading-[1.15] transition-colors animate-header-switch ${benchmarks.includes("QQQ") && summary?.rQqq !== undefined && summary?.rQqq !== null ? "text-purple-700" : "text-slate-300 font-normal"}`}
                         >
                           {benchmarks.includes("QQQ") && summary?.rQqq !== undefined && summary?.rQqq !== null ? (
                             <AnimatedRollingNumber
                               value={summary?.rQqq}
                               decimals={2}
+                              duration={550}
+                              animateOnMount={true}
                             />
                           ) : "-"}
                         </span>
-                      </div>
+                      ) : benchmarks.includes("QQQ") && lastChartPoint?.qqq != null ? (
+                        <div key="desk-qqq-asset" className="text-right min-w-0 leading-[1.15] animate-header-switch">
+                          <div className="text-xs sm:text-[13px] font-black text-purple-700 truncate">
+                            <AnimatedRollingNumber
+                              value={lastChartPoint.qqq}
+                              formatFn={(val) => formatExactWon(val)}
+                              duration={550}
+                              animateOnMount={true}
+                            />
+                          </div>
+                          <div className={`text-[10px] font-extrabold ${(summary?.qqqTotalReturn ?? 0) >= 0 ? "text-rose-500" : "text-blue-500"}`}>
+                            (
+                            <AnimatedRollingNumber
+                              value={summary?.qqqTotalReturn ?? 0}
+                              decimals={1}
+                              showSign={true}
+                              suffix="%"
+                              duration={550}
+                              animateOnMount={true}
+                            />
+                            )
+                          </div>
+                        </div>
+                      ) : (
+                        <span key="desk-qqq-asset-empty" className="text-base sm:text-lg font-normal text-slate-300 leading-[1.15] animate-header-switch">-</span>
+                      )}
                     </div>
-                    {/* 마우스 호버 시 나타나는 벤치마크 상관계수 다크 글래스모피즘 툴팁 */}
+                  </div>
+
+                  {/* 마우스 호버 시 나타나는 벤치마크 상관계수 다크 글래스모피즘 툴팁 */}
+                  {!showBenchmarkAsset && (
                     <div className="absolute right-0 bottom-full mb-2 flex flex-col gap-1.5 p-3 rounded-xl bg-slate-900/95 text-white text-[11px] shadow-2xl backdrop-blur-md border border-slate-700/80 pointer-events-none z-50 whitespace-nowrap opacity-0 invisible translate-y-1.5 scale-95 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:scale-100 transition-all duration-200 ease-out text-left">
                       <div className="flex items-center gap-1.5 font-bold text-purple-300">
                         <span>💡 벤치마크 상관계수 (Correlation, r)</span>
                       </div>
                       <p className="text-slate-200 font-medium text-xs">
-                        지수(S&P 500, 나스닥 100)와 얼마나 유사한가
+                        지수(S&amp;P 500, 나스닥 100)와 얼마나 유사한가
                       </p>
                       <div className="text-[10.5px] text-slate-300 border-t border-slate-700/60 pt-2 mt-0.5 flex flex-col space-y-1">
                         <div className="flex items-center gap-1.5">
@@ -544,11 +638,11 @@ const BacktestDashboard = memo(function BacktestDashboard({
                       {/* 하단 툴팁 화살표 */}
                       <div className="absolute top-full right-6 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
 
-              <div className="mt-2.5 pt-2 border-t border-slate-100 h-[46px] flex items-center justify-between text-xs">
+              <div className="mt-1.5 pt-2 border-t border-slate-100 h-[46px] flex items-center justify-between text-xs">
                 <span className="text-slate-500 font-medium">분산 효과</span>
                 <span 
                   key={`badge-${(summary?.rSpy ?? 1) >= 0.8 ? "tight" : (summary?.rSpy ?? 1) >= 0.5 ? "follow" : (summary?.rSpy ?? 1) > 0 ? "div" : "opp"}`}

@@ -53,13 +53,26 @@ export default function BacktestPage() {
   const alertOpenedAtRef = useRef(0);
 
   const showAlert = (title, message, type = "error", align = "center") => {
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     alertOpenedAtRef.current = Date.now();
     setAlertModal({ isOpen: true, title, message, type, align });
   };
 
-  const closeAlert = () => {
+  const closeAlert = useCallback(() => {
+    const shouldRefocusSearch =
+      alertModal.title === "검색 결과 없음" || alertModal.title === "종목 추가 안내";
     setAlertModal(prev => ({ ...prev, isOpen: false }));
-  };
+    if (shouldRefocusSearch) {
+      setTimeout(() => {
+        if (searchInputRef.current && searchInputRef.current.offsetParent !== null) {
+          searchInputRef.current.focus();
+          searchInputRef.current.select();
+        }
+      }, 20);
+    }
+  }, [alertModal.title]);
 
   // 모달 키보드 이벤트 핸들러 (ESC 키로 즉시 닫기, Enter/Space는 250ms 이후 사용자의 의도적인 입력 시에만 닫기)
   useEffect(() => {
@@ -67,20 +80,22 @@ export default function BacktestPage() {
     const handleModalKeyDown = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         closeAlert();
         return;
       }
       if (e.key === "Enter" || e.key === " ") {
         // 엔터키로 종목 추가 시 발생한 직전 엔터 입력에 의해 모달이 즉시 닫히는 현상(키 중복) 방지
+        e.preventDefault();
+        e.stopPropagation();
         if (Date.now() - alertOpenedAtRef.current > 250) {
-          e.preventDefault();
           closeAlert();
         }
       }
     };
-    window.addEventListener("keydown", handleModalKeyDown);
-    return () => window.removeEventListener("keydown", handleModalKeyDown);
-  }, [alertModal.isOpen]);
+    window.addEventListener("keydown", handleModalKeyDown, true);
+    return () => window.removeEventListener("keydown", handleModalKeyDown, true);
+  }, [alertModal.isOpen, closeAlert]);
 
   // 비교 벤치마크 체크/체크해제 토글 함수
   const toggleBenchmark = (sym) => {
@@ -107,6 +122,7 @@ export default function BacktestPage() {
   const [hoveredStockTooltip, setHoveredStockTooltip] = useState(null);
   const { data: activeStockTooltip, isOpen: isStockTooltipOpen, isClosing: isStockTooltipClosing } = useAnimatedDataModal(hoveredStockTooltip, 200);
   const searchContainerRef = useRef(null);
+  const searchInputRef = useRef(null);
   const dropdownListRef = useRef(null);
 
   // ── 백테스트 결과 상태 ──
@@ -220,6 +236,7 @@ export default function BacktestPage() {
 
   // 키보드 네비게이션 및 엔터 검색/선택 핸들러
   const handleSearchKeyDown = async (e) => {
+    if (alertModal.isOpen || alertMounted) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Tab", "Home", "End"].includes(e.key)) {
       return;
@@ -290,6 +307,16 @@ export default function BacktestPage() {
   };
 
   // 종목 삭제
+  const [removingStockKey, setRemovingStockKey] = useState(null);
+  const [shiftCounts, setShiftCounts] = useState({});
+  const removeTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
+    };
+  }, []);
+
   const removeStock = (index) => {
     const target = portfolio[index];
     setPortfolio(prev => prev.filter((_, i) => i !== index));
@@ -299,8 +326,32 @@ export default function BacktestPage() {
     setErrorMsg("");
   };
 
-  // 종목 추가 (prepend가 true면 최상단에 추가)
-  const addStock = (stock, prepend = false) => {
+  const handleAnimatedRemoveStock = (idx, itemKey) => {
+    if (removingStockKey !== null) return;
+    setRemovingStockKey(itemKey);
+    const movedKeys = portfolio
+      .slice(idx + 1)
+      .map((p, offset) => p.symbol || p.code || String(idx + 1 + offset));
+    removeTimerRef.current = setTimeout(() => {
+      setRemovingStockKey(null);
+      if (movedKeys.length > 0) {
+        setShiftCounts((prev) => {
+          const next = { ...prev };
+          movedKeys.forEach((k, offset) => {
+            next[k] = {
+              gen: (prev[k]?.gen || 0) + 1,
+              order: offset
+            };
+          });
+          return next;
+        });
+      }
+      removeStock(idx);
+    }, 200);
+  };
+
+  // 종목 추가 (기본값 최상단 추가 -> 기존 종목은 아래로 이동)
+  const addStock = (stock, prepend = true) => {
     setErrorMsg("");
     if (portfolio.some(p => p.symbol === stock.code || p.symbol === stock.symbol || p.code === stock.code)) {
       setIsSearchOpen(false);
@@ -589,6 +640,7 @@ export default function BacktestPage() {
           <div className="relative" ref={searchContainerRef}>
             <div className="relative flex items-center">
               <input
+                ref={searchInputRef}
                 type="text"
                 aria-label="종목명, 티커 또는 종목코드 검색"
                 value={searchQuery}
@@ -689,11 +741,13 @@ export default function BacktestPage() {
 
           {/* 종목별 비중 슬라이더 카드 리스트 (좌측 935px 고정 높이에 맞춰 flex-1 유동 확장 및 5개 이상 시 스크롤) */}
           <div 
-            className="flex-1 min-h-[220px] overflow-y-auto pr-1 space-y-2.5"
+            className={`flex-1 min-h-[220px] overflow-x-hidden pr-1 space-y-2.5 ${
+              portfolio.length > 4 ? "overflow-y-auto" : "overflow-y-hidden"
+            }`}
             onScroll={() => setHoveredStockTooltip(null)}
           >
             {portfolio.length === 0 ? (
-              <div className="h-full w-full text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center space-y-3 p-4">
+              <div className="h-full w-full text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center space-y-3 p-4 animate-summary-pop">
                 <div className="w-11 h-11 rounded-full bg-indigo-50 text-indigo-500 flex items-center justify-center shadow-2xs">
                   <Plus size={22} />
                 </div>
@@ -711,11 +765,19 @@ export default function BacktestPage() {
                 const themeColor = isDomestic ? "#3b82f6" : "#f59e0b"; // 국내: 파란색(#3b82f6), 해외: 노란/호박색(#f59e0b)
                 const weightVal = Math.max(0, Math.min(100, Number(item.weight) || 0));
                 const isInsufficient = insufficientStocks.some(sym => sym === item.symbol || sym === item.code || (item.code && sym.startsWith(item.code)));
+                const itemKey = item.symbol || item.code || String(idx);
+                const isRemoving = removingStockKey === itemKey;
+                const shiftInfo = shiftCounts[itemKey];
 
                 return (
                   <div 
-                    key={item.symbol} 
-                    className={`p-3 rounded-xl border transition-all animate-summary-pop ${
+                    key={`${itemKey}-${shiftInfo?.gen || 0}`}
+                    style={shiftInfo ? { animationDelay: `${Math.min(shiftInfo.order, 5) * 55}ms` } : undefined}
+                    className={`p-3 rounded-xl border transition-all duration-200 ease-out ${
+                      isRemoving
+                        ? "opacity-0 translate-y-2 scale-[0.98] pointer-events-none"
+                        : "animate-summary-pop"
+                    } ${
                       isInsufficient
                         ? "border-rose-300 bg-rose-50/80 hover:bg-rose-50 ring-1 ring-rose-200/60 shadow-xs"
                         : "border-slate-100 bg-slate-50/60 hover:bg-slate-50"
@@ -775,8 +837,10 @@ export default function BacktestPage() {
                         />
                         <span className="text-[11px] font-bold text-slate-500">%</span>
                         <button
-                          onClick={() => removeStock(idx)}
-                          className={`p-1 transition-colors cursor-pointer ml-0.5 ${
+                          type="button"
+                          onClick={() => handleAnimatedRemoveStock(idx, itemKey)}
+                          disabled={removingStockKey !== null}
+                          className={`p-1 transition-colors cursor-pointer ml-0.5 disabled:opacity-50 ${
                             isInsufficient ? "text-rose-400 hover:text-rose-600" : "text-slate-300 hover:text-rose-500"
                           }`}
                           title="종목 삭제"
@@ -803,6 +867,14 @@ export default function BacktestPage() {
                 );
               })
             )}
+
+            {portfolio.length > 0 && portfolio.length < 4 &&
+              Array.from({ length: 4 - portfolio.length }).map((_, emptyIdx) => (
+                <div
+                  key={`desktop-empty-slot-${portfolio.length}-${emptyIdx}`}
+                  className="h-[70px] rounded-xl border border-dashed border-slate-200/90 bg-slate-50/40 animate-fade-in"
+                />
+              ))}
           </div>
 
           {/* 비중 합계 표시 & 균등 배분 버튼 */}

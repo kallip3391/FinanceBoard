@@ -183,12 +183,15 @@ export default function MobileVolatilityDashboard({
   const [activeSlide, setActiveSlide] = useState(0);
   const [tappedBarIdx, setTappedBarIdx] = useState(null);
   const [tappedSigmaIdx, setTappedSigmaIdx] = useState(null);
+  const [isBandTooltipVisible, setIsBandTooltipVisible] = useState(false);
+  const [bandTooltipResetKey, setBandTooltipResetKey] = useState(0);
   const [searchRevealKey, setSearchRevealKey] = useState(0);
 
   const mobileSearchContainerRef = useRef(null);
   const mobileSearchInputRef = useRef(null);
   const sigmaGridRef = useRef(null);
   const bellChartBoxRef = useRef(null);
+  const bandChartBoxRef = useRef(null);
 
   const tappedBarData = useMemo(() => {
     if (tappedBarIdx === null || !stats?.histogramBars?.[tappedBarIdx]) return null;
@@ -205,6 +208,15 @@ export default function MobileVolatilityDashboard({
   const { data: activeSigmaPopup, isOpen: isSigmaPopupOpen, isClosing: isSigmaPopupClosing } =
     useAnimatedDataModal(tappedSigmaData, 200);
 
+  const closeBandTooltip = useCallback(() => {
+    const wrapper = bandChartBoxRef.current?.querySelector(".recharts-wrapper");
+    if (wrapper) {
+      wrapper.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
+    }
+    setIsBandTooltipVisible(false);
+    setBandTooltipResetKey((prev) => prev + 1);
+  }, []);
+
   // 외부 터치/클릭 시 모바일 검색 드롭다운, 차트 막대 툴팁 및 표준편차 팝업 닫기
   useEffect(() => {
     const handleOutside = (event) => {
@@ -219,23 +231,64 @@ export default function MobileVolatilityDashboard({
       if (bellChartBoxRef.current && !bellChartBoxRef.current.contains(event.target)) {
         setTappedBarIdx(null);
       }
+      if (bandChartBoxRef.current && !bandChartBoxRef.current.contains(event.target)) {
+        closeBandTooltip();
+      }
       if (sigmaGridRef.current && !sigmaGridRef.current.contains(event.target)) {
         setTappedSigmaIdx(null);
       }
     };
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("touchstart", handleOutside);
+    document.addEventListener("pointerdown", handleOutside, true);
+    document.addEventListener("mousedown", handleOutside, true);
+    document.addEventListener("touchstart", handleOutside, true);
     return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("pointerdown", handleOutside, true);
+      document.removeEventListener("mousedown", handleOutside, true);
+      document.removeEventListener("touchstart", handleOutside, true);
     };
-  }, [setIsSearchOpen, setSelectedSearchIndex]);
+  }, [setIsSearchOpen, setSelectedSearchIndex, closeBandTooltip]);
+
+  // 모바일(<768px)에서 변동성 분석 화면 바깥 상하 스크롤 및 바운스 잠금
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflowY = html.style.overflowY;
+    const prevBodyOverflowY = body.style.overflowY;
+    const prevHtmlOverscrollY = html.style.overscrollBehaviorY;
+    const prevBodyOverscrollY = body.style.overscrollBehaviorY;
+
+    const applyLock = () => {
+      if (window.innerWidth < 768) {
+        html.style.overflowY = "hidden";
+        body.style.overflowY = "hidden";
+        html.style.overscrollBehaviorY = "none";
+        body.style.overscrollBehaviorY = "none";
+      } else {
+        html.style.overflowY = prevHtmlOverflowY;
+        body.style.overflowY = prevBodyOverflowY;
+        html.style.overscrollBehaviorY = prevHtmlOverscrollY;
+        body.style.overscrollBehaviorY = prevBodyOverscrollY;
+      }
+    };
+
+    applyLock();
+    window.addEventListener("resize", applyLock);
+    return () => {
+      window.removeEventListener("resize", applyLock);
+      html.style.overflowY = prevHtmlOverflowY;
+      body.style.overflowY = prevBodyOverflowY;
+      html.style.overscrollBehaviorY = prevHtmlOverscrollY;
+      body.style.overscrollBehaviorY = prevBodyOverscrollY;
+    };
+  }, []);
 
   const handleSelectFromDropdown = (item) => {
     selectStockFromSearch(item);
     setActiveSlide(0);
     setTappedBarIdx(null);
     setTappedSigmaIdx(null);
+    closeBandTooltip();
     mobileSearchInputRef.current?.blur?.();
   };
 
@@ -250,6 +303,7 @@ export default function MobileVolatilityDashboard({
     setActiveSlide(0);
     setTappedBarIdx(null);
     setTappedSigmaIdx(null);
+    closeBandTooltip();
     setIsSearchOpen(false);
   };
 
@@ -260,6 +314,7 @@ export default function MobileVolatilityDashboard({
     setActiveSlide(0);
     setTappedBarIdx(null);
     setTappedSigmaIdx(null);
+    closeBandTooltip();
     setSearchRevealKey((prev) => prev + 1);
   };
 
@@ -297,12 +352,14 @@ export default function MobileVolatilityDashboard({
     setPeriod(nextPeriod);
     setTappedBarIdx(null);
     setTappedSigmaIdx(null);
+    closeBandTooltip();
   };
 
   const handleSlideChange = (idx) => {
     setActiveSlide(idx);
     setTappedBarIdx(null);
     setTappedSigmaIdx(null);
+    closeBandTooltip();
   };
 
   const cleanCode = selectedStock ? selectedStock.symbol.replace(/\.(KS|KQ)$/, "") : "";
@@ -324,7 +381,7 @@ export default function MobileVolatilityDashboard({
   };
 
   return (
-    <div style={{ maxWidth: "100vw", overflowX: "hidden" }} className="flex flex-col gap-0 bg-slate-50 pb-2">
+    <div style={{ maxWidth: "100vw", overflowX: "hidden" }} className="flex flex-col gap-0 bg-slate-50 overscroll-none">
       <div className="flex flex-col gap-3 px-3 pt-3 pb-1" style={{ maxWidth: "100%" }}>
         {/* ── 상단 헤더 카드 & 백테스트/표준편차 이동 바 ── */}
         <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-slate-100 shadow-sm opacity-0 animate-feed-lift stagger-1">
@@ -809,7 +866,9 @@ export default function MobileVolatilityDashboard({
                             <span className="truncate">표준편차(±1σ, ±2σ) 밴드 차트</span>
                           </h3>
                           <span
-                            className={`px-1.5 py-0.5 rounded-lg text-[9.5px] font-bold border whitespace-nowrap shrink-0 ${stats.riskLevel.color}`}
+                            key={`mobile-band-risk-${period}-${stats.riskLevel.label}`}
+                            className={`px-1.5 py-0.5 rounded-lg text-[9.5px] font-bold border whitespace-nowrap shrink-0 animate-header-switch ${stats.riskLevel.color}`}
+                            style={{ animationDuration: "0.9s" }}
                           >
                             {stats.riskLevel.label}
                           </span>
@@ -838,7 +897,12 @@ export default function MobileVolatilityDashboard({
                       </div>
 
                       {/* 차트 영역 */}
-                      <div className="flex-1 min-h-0 w-full">
+                      <div
+                        ref={bandChartBoxRef}
+                        onTouchStart={() => setIsBandTooltipVisible(true)}
+                        onMouseDown={() => setIsBandTooltipVisible(true)}
+                        className="flex-1 min-h-0 w-full touch-none"
+                      >
                         {isMounted && stats.chartSeries?.length > 0 ? (
                           <ResponsiveContainer width="100%" height="100%">
                             <AreaChart
@@ -867,7 +931,10 @@ export default function MobileVolatilityDashboard({
                                 tickLine={false}
                               />
                               <Tooltip
-                                animationDuration={150}
+                                key={`band-tooltip-${bandTooltipResetKey}`}
+                                active={isBandTooltipVisible}
+                                wrapperStyle={{ display: isBandTooltipVisible ? "block" : "none" }}
+                                isAnimationActive={false}
                                 content={({ active, payload }) => {
                                   if (active && payload && payload.length) {
                                     const p = payload[0].payload;
@@ -919,6 +986,7 @@ export default function MobileVolatilityDashboard({
                                 fill="none"
                                 fillOpacity={0}
                                 dot={false}
+                                activeDot={isBandTooltipVisible}
                                 animationDuration={850}
                               />
                               <Area
@@ -931,6 +999,7 @@ export default function MobileVolatilityDashboard({
                                 fill="none"
                                 fillOpacity={0}
                                 dot={false}
+                                activeDot={isBandTooltipVisible}
                                 animationDuration={850}
                               />
                               <Area
@@ -943,6 +1012,7 @@ export default function MobileVolatilityDashboard({
                                 fill="none"
                                 fillOpacity={0}
                                 dot={false}
+                                activeDot={isBandTooltipVisible}
                                 animationDuration={850}
                               />
                               <Area
@@ -955,6 +1025,7 @@ export default function MobileVolatilityDashboard({
                                 fill="none"
                                 fillOpacity={0}
                                 dot={false}
+                                activeDot={isBandTooltipVisible}
                                 animationDuration={850}
                               />
                               <Area
@@ -965,6 +1036,7 @@ export default function MobileVolatilityDashboard({
                                 fill="none"
                                 fillOpacity={0}
                                 dot={false}
+                                activeDot={isBandTooltipVisible}
                                 animationDuration={850}
                               />
                               <Area
@@ -974,6 +1046,7 @@ export default function MobileVolatilityDashboard({
                                 strokeWidth={2.2}
                                 fillOpacity={1}
                                 fill="url(#mobileColorClose)"
+                                activeDot={isBandTooltipVisible}
                                 animationDuration={900}
                               />
                             </AreaChart>

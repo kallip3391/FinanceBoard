@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
+import { useAnimatedDataModal } from "@/hooks/useAnimatedModal";
 import {
   Search,
   Layers,
@@ -16,7 +17,8 @@ import {
   TrendingDown,
   BarChart2,
   Check,
-  X
+  X,
+  ArrowLeftRight
 } from "lucide-react";
 import {
   AreaChart,
@@ -45,19 +47,6 @@ const PERIOD_LABEL_MAP = {
   "5y": "5년",
   "10y": "10년",
   max: "전체"
-};
-
-const formatCleanWon = (val) => {
-  if (val == null || isNaN(val)) return "0";
-  const num = Math.round(val);
-  if (num === 0) return "0";
-  if (Math.abs(num) >= 100000000) {
-    return `${(num / 100000000).toFixed(2)}억`;
-  }
-  if (Math.abs(num) >= 10000) {
-    return `${(num / 10000).toLocaleString()}만`;
-  }
-  return num.toLocaleString();
 };
 
 const formatExactWon = (val) => {
@@ -220,11 +209,80 @@ export default function MobileBacktestDashboard({
   // 3, 4, 5번 결과 화면 슬라이드 인덱스 (0: KPI 카드, 1: 자산 성장 추이 & 낙폭, 2: 연도별 수익률 비교)
   const [resultSlide, setResultSlide] = useState(0);
   const [isRebalOpen, setIsRebalOpen] = useState(false);
+  const [showBenchmarkAsset, setShowBenchmarkAsset] = useState(false);
+  const [removingStockKey, setRemovingStockKey] = useState(null);
+  const [shiftCounts, setShiftCounts] = useState({});
 
   const mobileSearchRef = useRef(null);
   const searchInputRef = useRef(null);
   const portfolioListRef = useRef(null);
   const mobileRebalRef = useRef(null);
+  const removeTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
+    };
+  }, []);
+
+  // 모바일(<768px)에서 백테스트 화면 바깥 상하 스크롤 및 바운스 잠금
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflowY = html.style.overflowY;
+    const prevBodyOverflowY = body.style.overflowY;
+    const prevHtmlOverscrollY = html.style.overscrollBehaviorY;
+    const prevBodyOverscrollY = body.style.overscrollBehaviorY;
+
+    const applyLock = () => {
+      if (window.innerWidth < 768) {
+        html.style.overflowY = "hidden";
+        body.style.overflowY = "hidden";
+        html.style.overscrollBehaviorY = "none";
+        body.style.overscrollBehaviorY = "none";
+      } else {
+        html.style.overflowY = prevHtmlOverflowY;
+        body.style.overflowY = prevBodyOverflowY;
+        html.style.overscrollBehaviorY = prevHtmlOverscrollY;
+        body.style.overscrollBehaviorY = prevBodyOverscrollY;
+      }
+    };
+
+    applyLock();
+    window.addEventListener("resize", applyLock);
+    return () => {
+      window.removeEventListener("resize", applyLock);
+      html.style.overflowY = prevHtmlOverflowY;
+      body.style.overflowY = prevBodyOverflowY;
+      html.style.overscrollBehaviorY = prevHtmlOverscrollY;
+      body.style.overscrollBehaviorY = prevBodyOverscrollY;
+    };
+  }, []);
+
+  const handleAnimatedRemoveStock = (idx, itemKey) => {
+    if (removingStockKey !== null) return;
+    setRemovingStockKey(itemKey);
+    const movedKeys = portfolio
+      .slice(idx + 1)
+      .map((p, offset) => p.symbol || p.code || String(idx + 1 + offset));
+    removeTimerRef.current = setTimeout(() => {
+      setRemovingStockKey(null);
+      if (movedKeys.length > 0) {
+        setShiftCounts((prev) => {
+          const next = { ...prev };
+          movedKeys.forEach((k, offset) => {
+            next[k] = {
+              gen: (prev[k]?.gen || 0) + 1,
+              order: offset
+            };
+          });
+          return next;
+        });
+      }
+      removeStock(idx);
+    }, 200);
+  };
 
   const currentRebalancingOption =
     REBALANCING_OPTIONS.find((o) => o.id === rebalancing) || REBALANCING_OPTIONS[0];
@@ -281,6 +339,7 @@ export default function MobileBacktestDashboard({
   // 백테스트 실행 시 3번 화면(슬라이드 0)으로 초기화 후 실행
   const handleRunBacktest = () => {
     setResultSlide(0);
+    setShowBenchmarkAsset(false);
     runBacktest();
   };
 
@@ -315,6 +374,7 @@ export default function MobileBacktestDashboard({
   const handleEditPortfolio = () => {
     setResultData(null);
     setResultSlide(0);
+    setShowBenchmarkAsset(false);
   };
 
   // 결과 조회 취소 -> 1번 초기 화면으로 복귀
@@ -322,10 +382,12 @@ export default function MobileBacktestDashboard({
     setResultData(null);
     setPortfolio([]);
     setResultSlide(0);
+    setShowBenchmarkAsset(false);
   };
 
   const summary = resultData?.summary;
   const chartSeries = useMemo(() => resultData?.chartSeries || [], [resultData?.chartSeries]);
+  const lastChartPoint = chartSeries.length > 0 ? chartSeries[chartSeries.length - 1] : null;
   const annualReturns = resultData?.annualReturns || [];
 
   const yearTickSet = useMemo(() => {
@@ -344,9 +406,18 @@ export default function MobileBacktestDashboard({
 
   const totalReturnVal = summary?.totalReturnRate ?? summary?.totalReturn ?? 0;
   const executedPeriodLabel = PERIOD_LABEL_MAP[executedConfig?.period || period] || "5년";
+  const weightWarningData = useMemo(
+    () => (!resultData && portfolio.length > 0 && totalWeight !== 100 ? { totalWeight } : null),
+    [resultData, portfolio.length, totalWeight]
+  );
+  const {
+    data: activeWeightWarning,
+    isOpen: showWeightWarning,
+    isClosing: isWeightWarningClosing
+  } = useAnimatedDataModal(weightWarningData, 200);
 
   return (
-    <div style={{ maxWidth: "100vw", overflowX: "hidden" }} className="flex flex-col gap-0 bg-slate-50 pb-2">
+    <div style={{ maxWidth: "100vw", overflowX: "hidden" }} className="flex flex-col gap-0 bg-slate-50 overscroll-none">
       <div className="flex flex-col gap-3 px-3 pt-3 pb-1" style={{ maxWidth: "100%" }}>
         {/* 비로그인 안내 */}
         {!user && (
@@ -399,7 +470,7 @@ export default function MobileBacktestDashboard({
             {/* ════════════════════════════════════════════════════════ */}
             {/* [1번 · 2번 화면] 포트폴리오 구성 및 실행 설정 화면        */}
             {/* ════════════════════════════════════════════════════════ */}
-            {!resultData && (
+            {!loading && !resultData && (
               <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3.5 space-y-3 opacity-0 animate-feed-lift stagger-2">
                 {/* 카드 헤더 */}
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -407,7 +478,40 @@ export default function MobileBacktestDashboard({
                     <Sliders size={16} className="text-indigo-600" />
                     포트폴리오 구성
                   </h2>
-                  <div className="flex items-center gap-1.5">
+                  <div className="relative flex items-center gap-1.5">
+                    {showWeightWarning && activeWeightWarning && (
+                      <>
+                        <div className="pointer-events-none absolute bottom-full right-0 mb-1.5 z-30 whitespace-nowrap">
+                          <div
+                            className={`bg-slate-900/95 backdrop-blur-md text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-xl border border-slate-700/80 ${
+                              isWeightWarningClosing ? "animate-tooltip-out" : "animate-tooltip-in"
+                            }`}
+                          >
+                            비중 합계 100% 필요{" "}
+                            <span className="text-amber-400 tabular-nums">
+                              (현재{" "}
+                              <MobileRollingNumber
+                                value={activeWeightWarning.totalWeight}
+                                duration={250}
+                                suffix="%"
+                              />
+                              )
+                            </span>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[10.5px] font-black px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-300 tabular-nums ${
+                            isWeightWarningClosing ? "animate-tooltip-out" : "animate-tooltip-in"
+                          }`}
+                        >
+                          <MobileRollingNumber
+                            value={activeWeightWarning.totalWeight}
+                            duration={250}
+                            suffix="%"
+                          />
+                        </span>
+                      </>
+                    )}
                     {portfolio.length >= 1 && (
                       <button
                         type="button"
@@ -529,9 +633,9 @@ export default function MobileBacktestDashboard({
                   )}
                 </div>
 
-                {/* 1번(빈 상태: 종목 1개 영역 82px + 간격 8px + 안내슬롯 30px = 120px) vs 2번(종목 추가됨) 리스트 영역 */}
+                {/* 1번(빈 상태: 120px) vs 2번(종목 추가됨: 3종목 × 36px + 간격 6px×2 = 120px) 리스트 영역 */}
                 {portfolio.length === 0 ? (
-                  <div className="h-[120px] border-2 border-dashed border-slate-200/90 rounded-2xl px-4 flex flex-col items-center justify-center text-center bg-slate-50/40">
+                  <div className="h-[120px] border-2 border-dashed border-slate-200/90 rounded-2xl px-4 flex flex-col items-center justify-center text-center bg-slate-50/40 animate-card-entrance">
                     <div className="w-9 h-9 rounded-full bg-indigo-50 text-indigo-500 flex items-center justify-center mb-2 shadow-2xs">
                       <Plus size={18} strokeWidth={2.5} />
                     </div>
@@ -543,100 +647,101 @@ export default function MobileBacktestDashboard({
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="relative">
                     <div
                       ref={portfolioListRef}
-                      className={`space-y-2 h-[82px] ${
-                        portfolio.length >= 2 ? "mobile-visible-scrollbar pr-1.5" : "overflow-y-hidden"
+                      className={`space-y-1.5 h-[120px] overflow-x-hidden ${
+                        portfolio.length > 3 ? "mobile-visible-scrollbar pr-1.5" : "overflow-y-hidden"
                       }`}
                     >
                       {portfolio.map((item, idx) => {
                         const isDom = item.currency === "KRW";
                         const isInsufficient = insufficientStocks.includes(item.symbol) || insufficientStocks.includes(item.code);
+                        const itemKey = item.symbol || item.code || String(idx);
+                        const isRemoving = removingStockKey === itemKey;
+                        const shiftInfo = shiftCounts[itemKey];
                         return (
                           <div
-                            key={item.symbol || item.code || idx}
-                            className={`min-h-[80px] flex flex-col justify-center rounded-xl border p-3 transition-colors animate-card-entrance ${
+                            key={`${itemKey}-${shiftInfo?.gen || 0}`}
+                            style={shiftInfo ? { animationDelay: `${Math.min(shiftInfo.order, 5) * 55}ms` } : undefined}
+                            className={`h-[36px] flex items-center justify-between gap-2 rounded-xl border px-2.5 transition-all duration-200 ease-out ${
+                              isRemoving
+                                ? "opacity-0 translate-y-2 scale-[0.98] pointer-events-none"
+                                : "animate-card-entrance"
+                            } ${
                               isInsufficient
                                 ? "border-rose-300 bg-rose-50/40"
                                 : "border-slate-200/80 bg-white shadow-2xs"
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2 mb-2.5">
-                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                <span
-                                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
-                                    isDom
-                                      ? "bg-blue-50 text-blue-600 border-blue-200"
-                                      : "bg-amber-50 text-amber-700 border-amber-300"
-                                  }`}
-                                >
-                                  {isDom ? "국내" : "해외"}
-                                </span>
-                                <span className="text-xs font-extrabold text-slate-900 truncate">
-                                  {item.name}
-                                </span>
-                              </div>
-
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <span
-                                  className={`text-[11px] font-extrabold font-mono ${
-                                    isDom ? "text-blue-600" : "text-amber-500"
-                                  }`}
-                                >
-                                  {item.code}
-                                </span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={100}
-                                  value={item.weight}
-                                  onFocus={(e) => e.target.select?.()}
-                                  onChange={(e) => updateWeight(idx, e.target.value)}
-                                  className={`mobile-compact-input w-[38px] py-0.5 px-1 text-center text-[13px] font-black rounded-lg border-2 tabular-nums focus:outline-hidden [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                                    isDom
-                                      ? "border-blue-400 text-slate-900 focus:border-blue-600"
-                                      : "border-amber-400 text-slate-900 focus:border-amber-500"
-                                  }`}
-                                />
-                                <span className="text-xs font-bold text-slate-500">%</span>
-                                <button
-                                  type="button"
-                                  onClick={() => removeStock(idx)}
-                                  className="p-1 text-slate-400 hover:text-rose-500 active:scale-90 transition-colors cursor-pointer"
-                                  aria-label={`${item.name} 삭제`}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
+                                  isDom
+                                    ? "bg-blue-50 text-blue-600 border-blue-200"
+                                    : "bg-amber-50 text-amber-700 border-amber-300"
+                                }`}
+                              >
+                                {isDom ? "국내" : "해외"}
+                              </span>
+                              <span className="text-xs font-extrabold text-slate-900 truncate">
+                                {item.name}
+                              </span>
                             </div>
 
-                            <div className="py-1.5 -my-1.5 flex items-center touch-none">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                className={`text-[11px] font-extrabold font-mono ${
+                                  isDom ? "text-blue-600" : "text-amber-500"
+                                }`}
+                              >
+                                {item.code}
+                              </span>
                               <input
-                                type="range"
+                                type="number"
                                 min={0}
                                 max={100}
-                                value={Number(item.weight) || 0}
-                                onTouchMove={(e) => e.stopPropagation()}
+                                value={item.weight}
+                                onFocus={(e) => {
+                                  const el = e.currentTarget;
+                                  el.select?.();
+                                  requestAnimationFrame(() => el.select?.());
+                                }}
+                                onClick={(e) => {
+                                  const el = e.currentTarget;
+                                  el.select?.();
+                                  requestAnimationFrame(() => el.select?.());
+                                }}
                                 onChange={(e) => updateWeight(idx, e.target.value)}
-                                className={`w-full h-2 rounded-lg cursor-pointer touch-none ${
-                                  isDom ? "accent-blue-500" : "accent-amber-500"
+                                className={`mobile-compact-input w-[38px] py-0.5 px-1 text-center text-[13px] font-black rounded-lg border-2 tabular-nums focus:outline-hidden [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                                  isDom
+                                    ? "border-blue-400 text-slate-900 focus:border-blue-600"
+                                    : "border-amber-400 text-slate-900 focus:border-amber-500"
                                 }`}
                               />
+                              <span className="text-xs font-bold text-slate-500">%</span>
+                              <button
+                                type="button"
+                                onClick={() => handleAnimatedRemoveStock(idx, itemKey)}
+                                disabled={removingStockKey !== null}
+                                className="p-1 text-slate-400 hover:text-rose-500 active:scale-90 transition-colors cursor-pointer disabled:opacity-50"
+                                aria-label={`${item.name} 삭제`}
+                              >
+                                <Trash2 size={14} />
+                              </button>
                             </div>
                           </div>
                         );
                       })}
-                    </div>
 
-                    {/* 비중 합계 100% 안내 고정 슬롯 (종목 추가 상태 전용) */}
-                    <div className="h-[30px] flex items-center">
-                      {totalWeight !== 100 && (
-                        <div className="w-full h-full flex items-center justify-between text-[11px] font-bold px-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 animate-fade-in">
-                          <span>비중 합계 100%가 필요합니다.</span>
-                          <span className="tabular-nums">현재 {totalWeight}%</span>
-                        </div>
-                      )}
+                      {portfolio.length < 3 &&
+                        Array.from({ length: 3 - portfolio.length }).map((_, emptyIdx) => (
+                          <div
+                            key={`empty-stock-slot-${portfolio.length}-${emptyIdx}`}
+                            className="h-[36px] rounded-xl border border-dashed border-slate-200/90 bg-slate-50/40 opacity-0 animate-feed-lift"
+                            style={{ animationDelay: `${emptyIdx * 40}ms` }}
+                          />
+                        ))}
                     </div>
                   </div>
                 )}
@@ -828,34 +933,37 @@ export default function MobileBacktestDashboard({
             )}
 
             {/* ════════════════════════════════════════════════════════ */}
-            {/* [3 · 4 · 5번 화면] 백테스트 결과 슬라이드 카드            */}
+            {/* [3 · 4 · 5번 화면] 백테스트 결과 슬라이드 카드 (로딩 시 하단 본문만 로딩 표시) */}
             {/* ════════════════════════════════════════════════════════ */}
-            {resultData && (
+            {(loading || resultData) && (
               <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3.5 space-y-3 opacity-0 animate-feed-lift stagger-1">
                 {/* ── 추천 상단 조회 종목 요약 바 + 취소(1번 복귀) 버튼 ── */}
                 <div className="pb-2.5 border-b border-slate-100 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-extrabold text-slate-500">
-                        조회 포트폴리오
-                      </span>
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-200/80">
-                        {executedPeriodLabel}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <h2 className="text-[14.5px] font-black text-slate-900 tracking-tight flex items-center gap-1.5 truncate">
+                        <Sliders size={16} className="text-indigo-600 shrink-0" />
+                        포트폴리오 조회
+                      </h2>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-200/80 shrink-0">
+                        {loading ? (PERIOD_LABEL_MAP[period] || "5년") : executedPeriodLabel}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
+                        disabled={loading}
                         onClick={handleEditPortfolio}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-[11px] font-bold border border-indigo-200 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-[11px] font-bold border border-indigo-200 shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                       >
                         <Sliders size={11} strokeWidth={2.5} />
                         <span>수정</span>
                       </button>
                       <button
                         type="button"
+                        disabled={loading}
                         onClick={handleCancelResult}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold border border-rose-200 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold border border-rose-200 shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                       >
                         <X size={12} strokeWidth={2.5} />
                         <span>취소</span>
@@ -904,6 +1012,14 @@ export default function MobileBacktestDashboard({
                           </div>
                         );
                       })}
+
+                      {portfolio.length < 3 &&
+                        Array.from({ length: 3 - portfolio.length }).map((_, emptyIdx) => (
+                          <div
+                            key={`result-empty-slot-${emptyIdx}`}
+                            className={`h-[28px] rounded-lg border border-dashed border-slate-200/90 bg-slate-50/40 opacity-0 animate-feed-lift stagger-${Math.min(portfolio.length + emptyIdx + 1, 6)}`}
+                          />
+                        ))}
                     </div>
                   </div>
 
@@ -930,26 +1046,40 @@ export default function MobileBacktestDashboard({
                   </div>
                 </div>
 
-                {/* ── 탭별 결과 본문 (3번 / 4번 / 5번 화면) ── */}
-                <div className="min-h-[345px]">
+                {/* ── 탭별 결과 본문 (3번 / 4번 / 5번 화면) 또는 로딩 ── */}
+                <div className="min-h-[313px]">
+                  {loading ? (
+                    <div className="rounded-2xl border border-slate-200/80 bg-slate-50/40 min-h-[313px] flex flex-col items-center justify-center p-5 text-center gap-3 animate-fade-in">
+                      <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shadow-2xs animate-pulse">
+                        <RefreshCw size={24} className="animate-spin text-indigo-600" />
+                      </div>
+                      <p className="text-sm font-black text-slate-800">
+                        백테스트 시뮬레이션 분석 중...
+                      </p>
+                      <p className="text-[11px] text-slate-500 max-w-xs leading-relaxed">
+                        과거 주가 시세, 원/달러 환율 데이터 및 리밸런싱 로직을 계산하고 있습니다.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
                   {/* [3번 화면] 2×2 핵심 성과 지표 KPI 카드 */}
                   {resultSlide === 0 && (
                     <div className="grid grid-cols-2 gap-2.5">
                       {/* ① 최종 자산 (누적수익률) */}
-                      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-2xs flex flex-col justify-between min-h-[175px] opacity-0 animate-feed-lift stagger-1">
+                      <div className="bg-white rounded-2xl border border-slate-200/80 p-2.5 shadow-2xs flex flex-col justify-between min-h-[158px] opacity-0 animate-feed-lift stagger-1">
                         <div>
-                          <span className="text-[11px] font-bold text-slate-600 tracking-tight block mb-2">
+                          <span className="text-[11px] font-bold text-slate-600 tracking-tight block mb-1">
                             ① 최종 자산 (누적수익률)
                           </span>
                           <div className="text-right">
-                            <div className="text-[17px] font-black text-slate-900 tracking-tight leading-tight tabular-nums">
+                            <div className="text-[15.5px] font-black text-slate-900 tracking-tight leading-tight tabular-nums">
                               <MobileRollingNumber
                                 value={summary?.finalValue ?? summary?.finalBalance}
                                 formatFn={formatExactWon}
                               />
                             </div>
                             <div
-                              className={`text-xs font-extrabold tracking-tight tabular-nums mt-0.5 ${
+                              className={`text-[11px] font-extrabold tracking-tight tabular-nums mt-0.5 ${
                                 totalReturnVal >= 0 ? "text-rose-500" : "text-blue-500"
                               }`}
                             >
@@ -965,49 +1095,51 @@ export default function MobileBacktestDashboard({
                           </div>
                         </div>
 
-                        <div className="mt-2 pt-2 border-t border-slate-100 text-[10.5px] text-slate-500 font-medium space-y-0.5 tabular-nums">
-                          <div className="truncate">
-                            원금 :{" "}
-                            <strong className="text-slate-600 font-bold">
+                        <div className="mt-1 pt-1.5 border-t border-slate-100 h-[68px] text-[11px] space-y-0.5 tabular-nums leading-tight">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold text-slate-700 shrink-0">원금</span>
+                            <strong className="text-indigo-600 font-bold truncate">
                               <MobileRollingNumber
                                 value={summary?.investedCapital}
-                                formatFn={(v) => `${formatCleanWon(v)}원`}
+                                formatFn={formatExactWon}
                               />
                             </strong>
                           </div>
-                          <div className="truncate">
-                            국내:{" "}
-                            <strong className="text-slate-800 font-bold">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold text-slate-700 shrink-0">국내</span>
+                            <strong className="text-blue-600 font-bold truncate">
                               <MobileRollingNumber
                                 value={summary?.domesticWon ?? 0}
                                 formatFn={formatExactWon}
                               />
                             </strong>
                           </div>
-                          <div className="truncate">
-                            해외:{" "}
-                            <strong className="text-slate-800 font-bold">
-                              <MobileRollingNumber
-                                value={summary?.foreignWon ?? 0}
-                                formatFn={formatExactWon}
-                              />
-                            </strong>{" "}
-                            <span className="text-slate-400">
+                          <div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold text-slate-700 shrink-0">해외</span>
+                              <strong className="text-amber-500 font-bold truncate">
+                                <MobileRollingNumber
+                                  value={summary?.foreignWon ?? 0}
+                                  formatFn={formatExactWon}
+                                />
+                              </strong>
+                            </div>
+                            <div className="text-right text-[9.5px] text-amber-500 font-semibold leading-tight">
                               (
                               <MobileRollingNumber
                                 value={summary?.foreignUsd ?? 0}
                                 formatFn={(v) => `$${Math.round(v).toLocaleString()}`}
                               />
                               )
-                            </span>
+                            </div>
                           </div>
                         </div>
                       </div>
 
                       {/* ② 최대 낙폭 (MDD) */}
-                      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-2xs flex flex-col justify-between min-h-[175px] opacity-0 animate-feed-lift stagger-2">
+                      <div className="bg-white rounded-2xl border border-slate-200/80 p-2.5 shadow-2xs flex flex-col justify-between min-h-[158px] opacity-0 animate-feed-lift stagger-2">
                         <div>
-                          <span className="text-[11px] font-bold text-slate-600 tracking-tight block mb-3">
+                          <span className="text-[11px] font-bold text-slate-600 tracking-tight block mb-2">
                             ② 최대 낙폭 (MDD)
                           </span>
                           <div className="text-right text-xl font-black text-blue-600 tracking-tight tabular-nums">
@@ -1020,7 +1152,7 @@ export default function MobileBacktestDashboard({
                           </div>
                         </div>
 
-                        <div className="mt-2 pt-2.5 border-t border-slate-100 space-y-1 text-[11px] tabular-nums">
+                        <div className="mt-1 pt-1.5 border-t border-slate-100 h-[68px] space-y-1.5 text-[11px] tabular-nums leading-tight">
                           <div className="flex items-center justify-between">
                             <span className={benchmarks.includes("SPY") ? "font-bold text-slate-700" : "text-slate-400"}>
                               S&amp;P500
@@ -1057,9 +1189,9 @@ export default function MobileBacktestDashboard({
                       </div>
 
                       {/* ③ 샤프 지수 (Sharpe) */}
-                      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-2xs flex flex-col justify-between min-h-[156px] opacity-0 animate-feed-lift stagger-3">
+                      <div className="bg-white rounded-2xl border border-slate-200/80 p-2.5 shadow-2xs flex flex-col justify-between min-h-[145px] opacity-0 animate-feed-lift stagger-3">
                         <div>
-                          <span className="text-[11px] font-bold text-slate-600 tracking-tight block mb-3">
+                          <span className="text-[11px] font-bold text-slate-600 tracking-tight block mb-2">
                             ③ 샤프 지수 (Sharpe)
                           </span>
                           <div className="text-right text-xl font-black text-slate-900 tracking-tight tabular-nums">
@@ -1071,7 +1203,7 @@ export default function MobileBacktestDashboard({
                           </div>
                         </div>
 
-                        <div className="mt-2 pt-2.5 border-t border-slate-100 flex justify-center">
+                        <div className="mt-1.5 pt-2 border-t border-slate-100 flex justify-center">
                           <span className="font-bold text-emerald-600 bg-emerald-50/80 px-2.5 py-1 rounded-lg text-[10.5px] border border-emerald-200/70 text-center w-full truncate">
                             {summary?.sharpeRatio >= 1.5
                               ? "매우 우수 (Very Good)"
@@ -1082,47 +1214,110 @@ export default function MobileBacktestDashboard({
                         </div>
                       </div>
 
-                      {/* ④ 벤치마크 상관계수 (r) */}
-                      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-2xs flex flex-col justify-between min-h-[156px] opacity-0 animate-feed-lift stagger-4">
+                      {/* ④ 벤치마크 상관계수 (r) <-> ⑤ 벤치마크 최종자산 전환 카드 */}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setShowBenchmarkAsset((prev) => !prev)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setShowBenchmarkAsset((prev) => !prev);
+                          }
+                        }}
+                        className="bg-white rounded-2xl border border-slate-200/80 p-2.5 shadow-2xs flex flex-col justify-between min-h-[145px] opacity-0 animate-feed-lift stagger-4 cursor-pointer active:scale-[0.985] transition-transform select-none"
+                      >
                         <div>
-                          <span className="text-[11px] font-bold text-slate-600 tracking-tight block mb-2.5">
-                            ④ 벤치마크 상관계수 (r)
-                          </span>
-                          <div className="space-y-1.5 text-xs tabular-nums">
-                            <div className="flex items-center justify-between">
-                              <span className={benchmarks.includes("SPY") ? "font-bold text-purple-950" : "text-slate-400"}>
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <span
+                              key={showBenchmarkAsset ? "bench-title-asset" : "bench-title-corr"}
+                              className="text-[11px] font-bold text-slate-600 tracking-tight truncate animate-header-switch"
+                            >
+                              {showBenchmarkAsset ? "⑤ 벤치마크 최종자산" : "④ 벤치마크 상관계수 (r)"}
+                            </span>
+                            <span className="w-5 h-5 rounded-md bg-purple-50 text-purple-600 border border-purple-200/70 flex items-center justify-center shrink-0">
+                              <ArrowLeftRight size={11} strokeWidth={2.4} />
+                            </span>
+                          </div>
+
+                          <div className="space-y-0.5 text-xs tabular-nums">
+                            {/* S&P500 */}
+                            <div className="h-[27px] flex items-start justify-between gap-1">
+                              <span className={`shrink-0 ${benchmarks.includes("SPY") ? "font-bold text-purple-950" : "text-slate-400"}`}>
                                 S&amp;P500
                               </span>
-                              <span className={`text-sm font-black ${benchmarks.includes("SPY") && summary?.rSpy != null ? "text-purple-700" : "text-slate-300"}`}>
-                                {benchmarks.includes("SPY") && summary?.rSpy != null ? (
-                                  <MobileRollingNumber
-                                    value={summary.rSpy}
-                                    decimals={2}
-                                  />
-                                ) : (
-                                  "-"
-                                )}
-                              </span>
+                              {!showBenchmarkAsset ? (
+                                <span
+                                  key="spy-corr-val"
+                                  className={`text-sm font-black leading-[1.15] animate-header-switch ${benchmarks.includes("SPY") && summary?.rSpy != null ? "text-purple-700" : "text-slate-300"}`}
+                                >
+                                  {benchmarks.includes("SPY") && summary?.rSpy != null ? (
+                                    <MobileRollingNumber value={summary.rSpy} decimals={2} />
+                                  ) : (
+                                    "-"
+                                  )}
+                                </span>
+                              ) : benchmarks.includes("SPY") && lastChartPoint?.spy != null ? (
+                                <div key="spy-asset-val" className="text-right min-w-0 leading-[1.15] animate-header-switch">
+                                  <div className="text-[13px] font-black text-purple-700 truncate">
+                                    <MobileRollingNumber value={lastChartPoint.spy} formatFn={formatExactWon} />
+                                  </div>
+                                  <div className={`text-[10px] font-extrabold ${(summary?.spyTotalReturn ?? 0) >= 0 ? "text-rose-500" : "text-blue-500"}`}>
+                                    (
+                                    <MobileRollingNumber
+                                      value={summary?.spyTotalReturn ?? 0}
+                                      decimals={1}
+                                      showSign={true}
+                                      suffix="%"
+                                    />
+                                    )
+                                  </div>
+                                </div>
+                              ) : (
+                                <span key="spy-asset-empty" className="text-sm font-black text-slate-300 leading-[1.15] animate-header-switch">-</span>
+                              )}
                             </div>
-                            <div className="flex items-center justify-between">
-                              <span className={benchmarks.includes("QQQ") ? "font-bold text-purple-950" : "text-slate-400"}>
-                                나스닥 100
+
+                            {/* 나스닥100 */}
+                            <div className="h-[27px] flex items-start justify-between gap-1">
+                              <span className={`shrink-0 ${benchmarks.includes("QQQ") ? "font-bold text-purple-950" : "text-slate-400"}`}>
+                                나스닥100
                               </span>
-                              <span className={`text-sm font-black ${benchmarks.includes("QQQ") && summary?.rQqq != null ? "text-purple-700" : "text-slate-300"}`}>
-                                {benchmarks.includes("QQQ") && summary?.rQqq != null ? (
-                                  <MobileRollingNumber
-                                    value={summary.rQqq}
-                                    decimals={2}
-                                  />
-                                ) : (
-                                  "-"
-                                )}
-                              </span>
+                              {!showBenchmarkAsset ? (
+                                <span
+                                  key="qqq-corr-val"
+                                  className={`text-sm font-black leading-[1.15] animate-header-switch ${benchmarks.includes("QQQ") && summary?.rQqq != null ? "text-purple-700" : "text-slate-300"}`}
+                                >
+                                  {benchmarks.includes("QQQ") && summary?.rQqq != null ? (
+                                    <MobileRollingNumber value={summary.rQqq} decimals={2} />
+                                  ) : (
+                                    "-"
+                                  )}
+                                </span>
+                              ) : benchmarks.includes("QQQ") && lastChartPoint?.qqq != null ? (
+                                <div key="qqq-asset-val" className="text-right min-w-0 leading-[1.15] animate-header-switch">
+                                  <div className="text-[13px] font-black text-purple-700 truncate">
+                                    <MobileRollingNumber value={lastChartPoint.qqq} formatFn={formatExactWon} />
+                                  </div>
+                                  <div className={`text-[10px] font-extrabold ${(summary?.qqqTotalReturn ?? 0) >= 0 ? "text-rose-500" : "text-blue-500"}`}>
+                                    (
+                                    <MobileRollingNumber
+                                      value={summary?.qqqTotalReturn ?? 0}
+                                      decimals={1}
+                                      showSign={true}
+                                      suffix="%"
+                                    />
+                                    )
+                                  </div>
+                                </div>
+                              ) : (
+                                <span key="qqq-asset-empty" className="text-sm font-black text-slate-300 leading-[1.15] animate-header-switch">-</span>
+                              )}
                             </div>
                           </div>
                         </div>
 
-                        <div className="mt-2 pt-2.5 border-t border-slate-100 flex justify-center">
+                        <div className="mt-1.5 pt-2 border-t border-slate-100 flex justify-center">
                           <span className="font-bold text-purple-700 bg-purple-50/80 px-2.5 py-1 rounded-lg text-[10.5px] border border-purple-200/70 text-center w-full truncate">
                             {(summary?.rSpy ?? 1) >= 0.8
                               ? "지수 밀착형"
@@ -1139,17 +1334,19 @@ export default function MobileBacktestDashboard({
 
                   {/* [4번 화면] 자산 성장 추이 & 낙폭(MDD) 차트 */}
                   {resultSlide === 1 && (
-                    <div className="space-y-2 animate-page-slide">
-                      <div>
-                        <h3 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-1.5">
-                          <TrendingUp size={16} className="text-emerald-600" />
-                          자산 성장 추이
-                        </h3>
-                        <p className="text-[11px] text-slate-400 font-medium mt-0.5">
-                          (초기 {(executedConfig?.initialAmount ?? 10000000).toLocaleString()}원 + 월 {(executedConfig?.monthlyContribution ?? 500000).toLocaleString()}원 적립)
-                        </p>
+                    <div className="h-[313px] flex flex-col gap-2 animate-page-slide">
+                      <div className="shrink-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-1.5 shrink-0">
+                            <TrendingUp size={16} className="text-emerald-600" />
+                            자산 성장 추이
+                          </h3>
+                          <span className="text-[11px] font-bold text-slate-600 truncate text-right">
+                            (초기 {(executedConfig?.initialAmount ?? 10000000).toLocaleString()}원 + 월 {(executedConfig?.monthlyContribution ?? 500000).toLocaleString()}원 적립)
+                          </span>
+                        </div>
 
-                        <div className="flex items-center gap-2.5 text-[11px] font-bold text-slate-600 flex-wrap mt-2">
+                        <div className="flex items-center gap-2.5 text-[11px] font-bold text-slate-600 flex-wrap mt-1.5">
                           <span className="flex items-center gap-1">
                             <span className="w-2.5 h-1.5 bg-emerald-500 rounded-full" /> 내 포트폴리오
                           </span>
@@ -1169,7 +1366,7 @@ export default function MobileBacktestDashboard({
                         </div>
                       </div>
 
-                      <div className="h-[180px] w-full">
+                      <div className="flex-1 min-h-0 w-full">
                         {isMounted && chartSeries.length > 0 ? (
                           <ResponsiveContainer width="100%" height="100%">
                             <AreaChart data={chartSeries} margin={{ top: 8, right: 6, left: -12, bottom: 0 }}>
@@ -1241,7 +1438,7 @@ export default function MobileBacktestDashboard({
                       </div>
 
                       {/* 낙폭 차트 (Drawdown MDD %) */}
-                      <div className="pt-2 border-t border-slate-100">
+                      <div className="pt-2 border-t border-slate-100 shrink-0">
                         <div className="flex items-center justify-between gap-2 mb-1">
                           <span className="text-[11px] font-extrabold text-slate-700 flex items-center gap-1 shrink-0">
                             <TrendingDown size={13} className="text-rose-500" />
@@ -1280,8 +1477,8 @@ export default function MobileBacktestDashboard({
 
                   {/* [5번 화면] 연도별 수익률 비교 (Annual Returns) */}
                   {resultSlide === 2 && (
-                    <div className="space-y-3 animate-page-slide">
-                      <div>
+                    <div className="h-[313px] flex flex-col gap-2.5 animate-page-slide">
+                      <div className="shrink-0">
                         <h3 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-1.5">
                           <BarChart2 size={16} className="text-indigo-600" />
                           연도별 수익률 비교 (Annual Returns)
@@ -1303,7 +1500,7 @@ export default function MobileBacktestDashboard({
                         </div>
                       </div>
 
-                      <div className="h-[285px] w-full">
+                      <div className="flex-1 min-h-0 w-full">
                         {isMounted && annualReturns.length > 0 ? (
                           <ResponsiveContainer width="100%" height="100%">
                             <BarChart
@@ -1356,6 +1553,8 @@ export default function MobileBacktestDashboard({
                         )}
                       </div>
                     </div>
+                  )}
+                    </>
                   )}
                 </div>
               </div>
