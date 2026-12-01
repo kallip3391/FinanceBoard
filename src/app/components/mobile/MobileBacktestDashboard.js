@@ -54,6 +54,15 @@ const formatExactWon = (val) => {
   return `${Math.round(val).toLocaleString()}원`;
 };
 
+const getBenchmarkAssetTextClass = (val) => {
+  const len = formatExactWon(val).length;
+  if (len <= 10) return "text-[13px]";
+  if (len === 11) return "text-[12px] tracking-tight";
+  if (len === 12) return "text-[11px] tracking-tighter";
+  if (len <= 14) return "text-[10px] tracking-tighter";
+  return "text-[9px] tracking-tighter";
+};
+
 const formatRollingValue = (val, decimals, showSign, suffix, formatFn, emptyText) => {
   if (val == null || isNaN(val)) return emptyText;
   if (formatFn) return formatFn(val);
@@ -309,11 +318,12 @@ export default function MobileBacktestDashboard({
     }
   };
 
-  // 드롭다운 항목 선택 시 최상단에 종목 추가 후 가상 키보드 닫기 및 스크롤 최상단 이동
+  // 드롭다운 항목 선택 시 최상단에 종목 추가 후 입력창에 다시 커서 포커스 및 스크롤 최상단 이동
   const handleSelectSearchItem = (item) => {
     addStock(item, true);
-    searchInputRef.current?.blur?.();
+    searchInputRef.current?.focus?.();
     requestAnimationFrame(() => {
+      searchInputRef.current?.focus?.();
       if (portfolioListRef.current) {
         portfolioListRef.current.scrollTop = 0;
       }
@@ -1243,7 +1253,7 @@ export default function MobileBacktestDashboard({
                           <div className="space-y-0.5 text-xs tabular-nums">
                             {/* S&P500 */}
                             <div className="h-[27px] flex items-start justify-between gap-1">
-                              <span className={`shrink-0 ${benchmarks.includes("SPY") ? "font-bold text-purple-950" : "text-slate-400"}`}>
+                              <span className={`shrink-0 text-[11px] ${benchmarks.includes("SPY") ? "font-bold text-purple-950" : "text-slate-400"}`}>
                                 S&amp;P500
                               </span>
                               {!showBenchmarkAsset ? (
@@ -1259,7 +1269,7 @@ export default function MobileBacktestDashboard({
                                 </span>
                               ) : benchmarks.includes("SPY") && lastChartPoint?.spy != null ? (
                                 <div key="spy-asset-val" className="text-right min-w-0 leading-[1.15] animate-header-switch">
-                                  <div className="text-[13px] font-black text-purple-700 truncate">
+                                  <div className={`${getBenchmarkAssetTextClass(lastChartPoint.spy)} font-black text-purple-700 whitespace-nowrap`}>
                                     <MobileRollingNumber value={lastChartPoint.spy} formatFn={formatExactWon} />
                                   </div>
                                   <div className={`text-[10px] font-extrabold ${(summary?.spyTotalReturn ?? 0) >= 0 ? "text-rose-500" : "text-blue-500"}`}>
@@ -1280,7 +1290,7 @@ export default function MobileBacktestDashboard({
 
                             {/* 나스닥100 */}
                             <div className="h-[27px] flex items-start justify-between gap-1">
-                              <span className={`shrink-0 ${benchmarks.includes("QQQ") ? "font-bold text-purple-950" : "text-slate-400"}`}>
+                              <span className={`shrink-0 text-[11px] ${benchmarks.includes("QQQ") ? "font-bold text-purple-950" : "text-slate-400"}`}>
                                 나스닥100
                               </span>
                               {!showBenchmarkAsset ? (
@@ -1296,7 +1306,7 @@ export default function MobileBacktestDashboard({
                                 </span>
                               ) : benchmarks.includes("QQQ") && lastChartPoint?.qqq != null ? (
                                 <div key="qqq-asset-val" className="text-right min-w-0 leading-[1.15] animate-header-switch">
-                                  <div className="text-[13px] font-black text-purple-700 truncate">
+                                  <div className={`${getBenchmarkAssetTextClass(lastChartPoint.qqq)} font-black text-purple-700 whitespace-nowrap`}>
                                     <MobileRollingNumber value={lastChartPoint.qqq} formatFn={formatExactWon} />
                                   </div>
                                   <div className={`text-[10px] font-extrabold ${(summary?.qqqTotalReturn ?? 0) >= 0 ? "text-rose-500" : "text-blue-500"}`}>
