@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
-import { LayoutDashboard, List, TrendingUp, X, ChevronDown, ChevronRight, Sprout, ArrowLeftRight, Coins, Briefcase, Activity, LineChart, Layers } from "lucide-react";
+import { LayoutDashboard, List, TrendingUp, X, ChevronDown, ChevronRight, Sprout, ArrowLeftRight, Coins, Briefcase, Activity, LineChart, Layers, Compass } from "lucide-react";
 
 export default function Sidebar({ isOpen, onClose }) {
   const pathname = usePathname();
@@ -18,7 +18,7 @@ export default function Sidebar({ isOpen, onClose }) {
     if (pathname === '/dividends' || pathname.startsWith('/trades') || pathname.startsWith('/settlement')) {
       setTimeout(() => setIsSettlementOpen(true), 0);
     }
-    if (pathname.startsWith('/volatility') || pathname.startsWith('/analysis') || pathname.startsWith('/backtest')) {
+    if (pathname.startsWith('/volatility') || pathname.startsWith('/analysis') || pathname.startsWith('/backtest') || pathname.startsWith('/risk-return')) {
       setTimeout(() => setIsAnalysisOpen(true), 0);
     }
   }, [pathname]);
@@ -55,7 +55,8 @@ export default function Sidebar({ isOpen, onClose }) {
       toggle: () => setIsAnalysisOpen(!isAnalysisOpen),
       sublinks: [
         { name: "백테스트", href: "/backtest", icon: <Layers size={14} /> },
-        { name: "변동성 분석", href: "/volatility", icon: <Activity size={14} /> }
+        { name: "변동성 분석", href: "/volatility", icon: <Activity size={14} /> },
+        { name: "리스크 · 리턴", href: "/risk-return", icon: <Compass size={14} /> }
       ]
     },
   ];

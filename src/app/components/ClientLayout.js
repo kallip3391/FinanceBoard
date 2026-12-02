@@ -27,6 +27,7 @@ function LayoutShell({ children }) {
           "/trades",
           "/volatility",
           "/backtest",
+          "/risk-return",
         ];
         if (!authorizedPaths.includes(pathname)) return;
         const fixedElements = document.querySelectorAll(".fixed.inset-0");

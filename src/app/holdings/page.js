@@ -2410,7 +2410,6 @@ export default function HoldingsPage() {
             </div>
 
             {/* 페이지네이션 */}
-            {totalStockPages > 1 && (
               <div className="mt-1 flex items-center justify-center gap-2 select-none">
                 <button
                   onClick={() => setCurrentStockPage(1)}
@@ -2474,7 +2473,6 @@ export default function HoldingsPage() {
                   <ChevronsRight size={18} />
                 </button>
               </div>
-            )}
           </div>
         ) : (
           <div className="flex flex-col">
@@ -2714,7 +2712,6 @@ export default function HoldingsPage() {
             </div>
 
             {/* 페이지네이션 */}
-            {totalStockPages > 1 && (
               <div className="mt-1 flex items-center justify-center gap-2 select-none">
                 <button
                   onClick={() => setCurrentStockPage(1)}
@@ -2778,7 +2775,6 @@ export default function HoldingsPage() {
                   <ChevronsRight size={18} />
                 </button>
               </div>
-            )}
           </div>
         )}
       </div>
