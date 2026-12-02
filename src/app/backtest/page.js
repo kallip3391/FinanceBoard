@@ -20,6 +20,75 @@ import { useAnimatedModal, useAnimatedDataModal } from "@/hooks/useAnimatedModal
 import MobileBacktestDashboard from "@/app/components/mobile/MobileBacktestDashboard";
 import BacktestDashboard from "./BacktestDashboard";
 
+/**
+ * 비중 숫자 입력 완료(Enter/Tab/Blur) 후 슬라이더 바를 목표 비율로 부드럽게 이동시키는 컴포넌트
+ */
+function AnimatedWeightSlider({ value, isInputFocused, themeColor, onChange }) {
+  const [displayValue, setDisplayValue] = useState(value);
+  const displayRef = useRef(value);
+  const rafRef = useRef(null);
+
+  useEffect(() => {
+    displayRef.current = displayValue;
+  }, [displayValue]);
+
+  useEffect(() => {
+    if (isInputFocused) return;
+    const target = Number(value) || 0;
+    const start = Number(displayRef.current) || 0;
+    if (Math.abs(target - start) < 0.01) return;
+
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    const duration = 260;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      const progress = Math.min((now - startTime) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = start + (target - start) * eased;
+      displayRef.current = next;
+      setDisplayValue(next);
+      if (progress < 1) {
+        rafRef.current = requestAnimationFrame(step);
+      } else {
+        displayRef.current = target;
+        setDisplayValue(target);
+        rafRef.current = null;
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(step);
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [value, isInputFocused]);
+
+  return (
+    <input
+      type="range"
+      min="0"
+      max="100"
+      step="0.1"
+      value={displayValue}
+      onChange={(e) => {
+        const nextVal = Math.round(Number(e.target.value));
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        displayRef.current = nextVal;
+        setDisplayValue(nextVal);
+        onChange(nextVal);
+      }}
+      style={{
+        background: `linear-gradient(to right, ${themeColor} 0%, ${themeColor} ${displayValue}%, #e2e8f0 ${displayValue}%, #e2e8f0 100%)`,
+        accentColor: themeColor
+      }}
+      className="w-full h-2 rounded-lg appearance-none cursor-pointer touch-none"
+    />
+  );
+}
+
 export default function BacktestPage() {
   const { user } = useAuth();
   const { holdings } = useAssets();
@@ -308,6 +377,7 @@ export default function BacktestPage() {
 
   // 종목 삭제
   const [removingStockKey, setRemovingStockKey] = useState(null);
+  const [focusedWeightIdx, setFocusedWeightIdx] = useState(null);
   const [shiftCounts, setShiftCounts] = useState({});
   const removeTimerRef = useRef(null);
 
@@ -825,8 +895,21 @@ export default function BacktestPage() {
                           inputMode="numeric"
                           maxLength={3}
                           value={item.weight}
-                          onFocus={(e) => e.target.select?.()}
+                          onFocus={(e) => {
+                            setFocusedWeightIdx(idx);
+                            e.target.select?.();
+                          }}
                           onClick={(e) => e.target.select?.()}
+                          onBlur={() => {
+                            setFocusedWeightIdx((prev) => (prev === idx ? null : prev));
+                            if (item.weight === "") updateWeight(idx, 0);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.nativeEvent?.isComposing) {
+                              e.preventDefault();
+                              e.currentTarget.blur();
+                            }
+                          }}
                           onChange={(e) => {
                             const clean = e.target.value.replace(/[^0-9]/g, "");
                             updateWeight(idx, clean);
@@ -851,17 +934,11 @@ export default function BacktestPage() {
                     </div>
 
                     {/* 슬라이더 바 (국내: 파란색, 해외: 노란색 - 트랙 채움 및 동그란 버튼 색상 동일 적용) */}
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
+                    <AnimatedWeightSlider
                       value={weightVal}
-                      onChange={(e) => updateWeight(idx, Number(e.target.value))}
-                      style={{
-                        background: `linear-gradient(to right, ${themeColor} 0%, ${themeColor} ${weightVal}%, #e2e8f0 ${weightVal}%, #e2e8f0 100%)`,
-                        accentColor: themeColor
-                      }}
-                      className="w-full h-2 rounded-lg appearance-none cursor-pointer touch-none"
+                      isInputFocused={focusedWeightIdx === idx}
+                      themeColor={themeColor}
+                      onChange={(nextVal) => updateWeight(idx, nextVal)}
                     />
                   </div>
                 );

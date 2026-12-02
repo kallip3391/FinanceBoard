@@ -311,12 +311,12 @@ function RiskReturnScatterChart({
     const yMin = Math.floor(rawMinY) - 1;
     const yMax = Math.max(yMin + 2, Math.ceil(rawMaxY) + 1);
 
-    const W = 720;
+    const W = 960;
     const H = 420;
-    const padL = 56;
-    const padR = 26;
-    const padT = 24;
-    const padB = 46;
+    const padL = 54;
+    const padR = 20;
+    const padT = 20;
+    const padB = 44;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -336,7 +336,7 @@ function RiskReturnScatterChart({
       return ticks;
     };
 
-    const xTicks = buildTicks(xMin, xMax, 5);
+    const xTicks = buildTicks(xMin, xMax, 6);
     const yTicks = buildTicks(yMin, yMax, 5);
 
     return { W, H, padL, padR, padT, padB, plotW, plotH, xMin, xMax, yMin, yMax, px, py, xTicks, yTicks, getXVal };
@@ -403,8 +403,17 @@ function RiskReturnScatterChart({
         <text x={padL + plotW / 2} y={H - 6} textAnchor="middle" fontSize="12" fontWeight="700" fill="#475569">
           {xMode === "vol" ? "연환산 변동성 (σ %) →" : "최대낙폭 크기 (|MDD| %) →"}
         </text>
-        <text x={15} y={padT + plotH / 2} textAnchor="middle" fontSize="12" fontWeight="700" fill="#475569" transform={`rotate(-90 15 ${padT + plotH / 2})`}>
-          연환산 수익률 (CAGR %)
+        <text
+          x={12}
+          y={padT + plotH / 2}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize="12"
+          fontWeight="700"
+          fill="#475569"
+          style={{ writingMode: "vertical-rl", textOrientation: "upright", letterSpacing: "0.5px" }}
+        >
+          연환산 수익률
         </text>
 
         {/* 11개 혼합 궤적선 */}
