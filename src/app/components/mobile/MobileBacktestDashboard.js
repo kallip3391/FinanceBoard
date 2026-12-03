@@ -223,61 +223,30 @@ export default function MobileBacktestDashboard({
   const [shiftCounts, setShiftCounts] = useState({});
 
   const mobileSearchRef = useRef(null);
-  const preFocusScrollYRef = useRef(0);
-  const preFocusListScrollRef = useRef(0);
-  const isTopInputLockedRef = useRef(false);
-  const blurUnlockTimerRef = useRef(null);
-  const pinTimersRef = useRef([]);
+  const touchStartPosRef = useRef({ x: 0, y: 0 });
 
-  const pinScrollPosition = () => {
-    if (typeof window === "undefined") return;
-    const targetY = preFocusScrollYRef.current;
-    if (Math.abs((window.scrollY || 0) - targetY) > 1) {
-      window.scrollTo({ top: targetY, left: window.scrollX || 0, behavior: "instant" });
-    }
-    if (
-      portfolioListRef.current &&
-      Math.abs(portfolioListRef.current.scrollTop - preFocusListScrollRef.current) > 1
-    ) {
-      portfolioListRef.current.scrollTop = preFocusListScrollRef.current;
+  const handleTopInputTouchStart = (e) => {
+    const t = e.touches?.[0];
+    if (t) {
+      touchStartPosRef.current = { x: t.clientX, y: t.clientY };
     }
   };
 
-  const capturePreFocusScroll = () => {
-    if (typeof window === "undefined" || isTopInputLockedRef.current) return;
-    preFocusScrollYRef.current = window.scrollY || 0;
-    preFocusListScrollRef.current = portfolioListRef.current?.scrollTop || 0;
+  const handleTopInputTouchEnd = (e) => {
+    const t = e.changedTouches?.[0];
+    if (t) {
+      const dx = Math.abs(t.clientX - touchStartPosRef.current.x);
+      const dy = Math.abs(t.clientY - touchStartPosRef.current.y);
+      if (dx > 8 || dy > 8) return;
+    }
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.focus({ preventScroll: true });
+    el.select?.();
   };
 
-  const handleTopInputFocus = () => {
-    if (blurUnlockTimerRef.current) {
-      clearTimeout(blurUnlockTimerRef.current);
-      blurUnlockTimerRef.current = null;
-    }
-    if (!isTopInputLockedRef.current && typeof window !== "undefined") {
-      if (preFocusScrollYRef.current === 0 && (window.scrollY || 0) > 0) {
-        preFocusScrollYRef.current = window.scrollY || 0;
-      }
-      isTopInputLockedRef.current = true;
-    }
-
-    pinTimersRef.current.forEach((id) => clearTimeout(id));
-    pinTimersRef.current = [0, 16, 48, 120].map((delay) =>
-      setTimeout(() => {
-        if (isTopInputLockedRef.current) pinScrollPosition();
-      }, delay)
-    );
-    pinScrollPosition();
-  };
-
-  const handleTopInputBlur = () => {
-    if (blurUnlockTimerRef.current) clearTimeout(blurUnlockTimerRef.current);
-    blurUnlockTimerRef.current = setTimeout(() => {
-      pinScrollPosition();
-      isTopInputLockedRef.current = false;
-      pinTimersRef.current.forEach((id) => clearTimeout(id));
-      pinTimersRef.current = [];
-    }, 120);
+  const handleTopInputFocus = (e) => {
+    e.currentTarget.select?.();
   };
 
   const handleAmountKeyDown = (e) => {
@@ -292,25 +261,8 @@ export default function MobileBacktestDashboard({
   const removeTimerRef = useRef(null);
 
   useEffect(() => {
-    const onScrollOrResize = () => {
-      if (isTopInputLockedRef.current) {
-        pinScrollPosition();
-      }
-    };
-    window.addEventListener("scroll", onScrollOrResize, { passive: true });
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener("resize", onScrollOrResize);
-      window.visualViewport.addEventListener("scroll", onScrollOrResize);
-    }
     return () => {
-      window.removeEventListener("scroll", onScrollOrResize);
-      if (window.visualViewport) {
-        window.visualViewport.removeEventListener("resize", onScrollOrResize);
-        window.visualViewport.removeEventListener("scroll", onScrollOrResize);
-      }
       if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
-      if (blurUnlockTimerRef.current) clearTimeout(blurUnlockTimerRef.current);
-      pinTimersRef.current.forEach((id) => clearTimeout(id));
     };
   }, []);
 
@@ -759,10 +711,9 @@ export default function MobileBacktestDashboard({
                                 min={0}
                                 max={100}
                                 value={item.weight}
-                                onTouchStart={capturePreFocusScroll}
-                                onMouseDown={capturePreFocusScroll}
+                                onTouchStart={handleTopInputTouchStart}
+                                onTouchEnd={handleTopInputTouchEnd}
                                 onFocus={handleTopInputFocus}
-                                onBlur={handleTopInputBlur}
                                 onKeyDown={handleAmountKeyDown}
                                 onChange={(e) => updateWeight(idx, e.target.value)}
                                 className={`mobile-compact-input w-[38px] py-0.5 px-1 text-center text-[13px] font-black rounded-lg border-2 tabular-nums focus:outline-hidden [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
@@ -814,10 +765,9 @@ export default function MobileBacktestDashboard({
                             ? Number(initialAmount).toLocaleString("ko-KR")
                             : ""
                         }
-                        onTouchStart={capturePreFocusScroll}
-                        onMouseDown={capturePreFocusScroll}
+                        onTouchStart={handleTopInputTouchStart}
+                        onTouchEnd={handleTopInputTouchEnd}
                         onFocus={handleTopInputFocus}
-                        onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
                         onChange={(e) => {
                           const clean = e.target.value.replace(/[^0-9]/g, "");
@@ -846,10 +796,9 @@ export default function MobileBacktestDashboard({
                             ? Number(monthlyContribution).toLocaleString("ko-KR")
                             : ""
                         }
-                        onTouchStart={capturePreFocusScroll}
-                        onMouseDown={capturePreFocusScroll}
+                        onTouchStart={handleTopInputTouchStart}
+                        onTouchEnd={handleTopInputTouchEnd}
                         onFocus={handleTopInputFocus}
-                        onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
                         onChange={(e) => {
                           const clean = e.target.value.replace(/[^0-9]/g, "");
