@@ -223,6 +223,33 @@ export default function MobileBacktestDashboard({
   const [shiftCounts, setShiftCounts] = useState({});
 
   const mobileSearchRef = useRef(null);
+  const preFocusScrollYRef = useRef(0);
+
+  const handleAmountFocus = (e) => {
+    if (typeof window !== "undefined") {
+      preFocusScrollYRef.current = window.scrollY || 0;
+    }
+    e.target.select?.();
+  };
+
+  const handleAmountBlur = () => {
+    if (typeof window === "undefined") return;
+    const targetY = preFocusScrollYRef.current;
+    [130, 260].forEach((delay) => {
+      setTimeout(() => {
+        if (Math.abs((window.scrollY || 0) - targetY) > 4) {
+          window.scrollTo({ top: targetY, behavior: "smooth" });
+        }
+      }, delay);
+    });
+  };
+
+  const handleAmountKeyDown = (e) => {
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing) {
+      e.preventDefault();
+      e.currentTarget.blur();
+    }
+  };
   const searchInputRef = useRef(null);
   const portfolioListRef = useRef(null);
   const mobileRebalRef = useRef(null);
@@ -731,13 +758,16 @@ export default function MobileBacktestDashboard({
                       <input
                         type="text"
                         inputMode="numeric"
+                        enterKeyHint="done"
                         value={
                           initialAmount !== "" && initialAmount !== undefined
                             ? Number(initialAmount).toLocaleString("ko-KR")
                             : ""
                         }
-                        onFocus={(e) => e.target.select?.()}
+                        onFocus={handleAmountFocus}
                         onClick={(e) => e.target.select?.()}
+                        onBlur={handleAmountBlur}
+                        onKeyDown={handleAmountKeyDown}
                         onChange={(e) => {
                           const clean = e.target.value.replace(/[^0-9]/g, "");
                           setInitialAmount(clean === "" ? "" : Number(clean));
@@ -759,13 +789,16 @@ export default function MobileBacktestDashboard({
                       <input
                         type="text"
                         inputMode="numeric"
+                        enterKeyHint="done"
                         value={
                           monthlyContribution !== "" && monthlyContribution !== undefined
                             ? Number(monthlyContribution).toLocaleString("ko-KR")
                             : ""
                         }
-                        onFocus={(e) => e.target.select?.()}
+                        onFocus={handleAmountFocus}
                         onClick={(e) => e.target.select?.()}
+                        onBlur={handleAmountBlur}
+                        onKeyDown={handleAmountKeyDown}
                         onChange={(e) => {
                           const clean = e.target.value.replace(/[^0-9]/g, "");
                           setMonthlyContribution(clean === "" ? "" : Number(clean));

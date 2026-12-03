@@ -1,18 +1,14 @@
 "use client";
 
-import { mockTrendData } from "../data/mockData";
 import { GUEST_TREND_DATA } from "@/lib/guestMockData";
 import { Filter, RotateCcw } from "lucide-react";
 import { 
   AreaChart,
   Area,
-  LineChart, 
-  Line, 
   XAxis, 
   YAxis, 
   CartesianGrid, 
   Tooltip, 
-  Legend, 
   ResponsiveContainer 
 } from 'recharts';
 import { TransactionManager } from "@/lib/transactionManager";

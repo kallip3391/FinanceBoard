@@ -6,12 +6,8 @@ import { useAnimatedModal } from "@/hooks/useAnimatedModal";
 
 export default function RegistrationModal({ isOpen, onClose, onSubmit }) {
   const { mounted, isClosing } = useAnimatedModal(isOpen);
-  const [formData, setFormData] = useState({
-    email: '',
-    displayName: ''
-  });
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isDone, setIsDone] = useState(false);
+  const [isDone] = useState(false);
 
   // ESC: 취소, Enter: 신청 단축키 지원
   useEffect(() => {
@@ -34,22 +30,6 @@ export default function RegistrationModal({ isOpen, onClose, onSubmit }) {
   }, [isOpen, onClose, onSubmit, isSubmitting, isDone]);
 
   if (!mounted) return null;
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    
-    try {
-      // 부모 컴포넌트(TopNav)로 데이터 전달하여 처리 위임
-      await onSubmit(formData.email, formData.displayName);
-      setIsDone(true);
-    } catch (err) {
-      console.error('Registration error:', err);
-      alert('신청 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   if (isDone) {
     return (
@@ -88,7 +68,7 @@ export default function RegistrationModal({ isOpen, onClose, onSubmit }) {
           <div className="bg-slate-50 rounded-[2rem] p-8 border border-slate-100 text-center flex-1 flex items-center justify-center mb-8">
             <p className="text-slate-600 text-[16px] leading-relaxed font-medium">
               안전한 이용을 위해 등록이 필요합니다.<br /><br />
-              <span className="text-brand font-bold">'신청'</span> 버튼을 누르면 구글 로그인창이 뜨며<br />
+              <span className="text-brand font-bold">&apos;신청&apos;</span> 버튼을 누르면 구글 로그인창이 뜨며<br />
               로그인 후 관리자 승인이 완료되면<br />이용 가능합니다.
             </p>
           </div>

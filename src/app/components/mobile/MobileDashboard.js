@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronRight,
+  LayoutList,
   X,
 } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip } from "recharts";
@@ -323,8 +324,8 @@ export default function MobileDashboard() {
         {user && !isDataLoading && (holdings?.length || 0) > 0 && (
           <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-3.5 sm:p-4 flex flex-col gap-2 opacity-0 animate-feed-lift stagger-2">
             {/* 섹션 서브헤더 */}
-            <div className="flex items-center gap-2 pb-1">
-              <div className="w-1.5 h-4.5 rounded-full bg-emerald-600" />
+            <div className="flex items-center gap-1.5 pb-1">
+              <LayoutList size={16} className="text-emerald-600 shrink-0" />
               <span className="text-[14.5px] font-black text-slate-800 leading-none tracking-tight">
                 자산 구성 비중
               </span>

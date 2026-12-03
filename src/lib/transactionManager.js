@@ -51,7 +51,7 @@ export class TransactionManager {
           return this._cachedUserId;
         }
       }
-    } catch (err) {
+    } catch {
       // 세션 확인 중 발생하는 예외는 조용히 처리 (F5 등에서 발생 가능)
     }
 
@@ -210,7 +210,11 @@ export class TransactionManager {
     }
 
     // 2. 실제 로그인 사용자 (DB 전용 컬럼만 전송하여 PGRST204 스키마 캐시 에러 방지)
-    const { security, stock, stock_name, stock_code, ...dbInsertData } = transactionData;
+    const dbInsertData = { ...transactionData };
+    delete dbInsertData.security;
+    delete dbInsertData.stock;
+    delete dbInsertData.stock_name;
+    delete dbInsertData.stock_code;
 
     const { data, error } = await supabase
       .from('transactions')
@@ -252,7 +256,11 @@ export class TransactionManager {
     }
 
     // 2. 실제 로그인 사용자 (DB 전용 컬럼만 전송하여 PGRST204 스키마 캐시 에러 방지)
-    const { security, stock, stock_name, stock_code, ...dbUpdateData } = updateData;
+    const dbUpdateData = { ...updateData };
+    delete dbUpdateData.security;
+    delete dbUpdateData.stock;
+    delete dbUpdateData.stock_name;
+    delete dbUpdateData.stock_code;
 
     const { data, error } = await supabase
       .from('transactions')
@@ -348,7 +356,7 @@ export class TransactionManager {
           if (custom.some(s => s.name?.toUpperCase() === name.toUpperCase() || s.code?.toUpperCase() === code.toUpperCase())) {
             return true;
           }
-        } catch (e) {
+        } catch {
           // ignore
         }
       }
@@ -447,7 +455,7 @@ export class TransactionManager {
           const filtered = custom.filter(s => s.security_id !== securityId);
           localStorage.setItem('guest_custom_securities', JSON.stringify(filtered));
           this._guestStocksCache = null;
-        } catch (e) {
+        } catch {
           // ignore
         }
       }
@@ -494,7 +502,7 @@ export class TransactionManager {
       try {
         const custom = JSON.parse(localStorage.getItem('guest_custom_securities') || '[]');
         custom.forEach(addSec);
-      } catch (e) {
+      } catch {
         // ignore
       }
     }
@@ -700,7 +708,7 @@ export class TransactionManager {
           const data = await resp.json();
           if (data.rates && data.rates[toCurrency]) return data.rates[toCurrency];
         }
-      } catch (e) {}
+      } catch {}
       
       // 4. 최종 Fallback: 데이터가 없으면 DB의 가장 최신 환율이라도 가져옴
       return await this.getLatestRateOnly(fromCurrency);
@@ -721,7 +729,7 @@ export class TransactionManager {
         .limit(1)
         .maybeSingle();
       return data?.rate || 1350;
-    } catch (e) {
+    } catch {
       return 1350;
     }
   }

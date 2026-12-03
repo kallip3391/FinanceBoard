@@ -204,7 +204,7 @@ export function AuthProvider({ children }) {
         } else {
           setLoading(false);
         }
-      } catch (err) {
+      } catch {
         if (mounted) setLoading(false);
       }
     };

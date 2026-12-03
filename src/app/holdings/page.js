@@ -16,10 +16,8 @@ import {
   ChevronDown,
   ArrowUpDown,
   Check,
-  CheckCircle2,
   Coins,
   Wallet,
-  Target,
   Trophy,
   Pencil,
   Sparkles,
@@ -169,15 +167,19 @@ function AnimatedTradeCounter({
       return;
     }
 
+    let initRafId;
     if (isCurrencySwitched) {
-      setDisplayValue(startVal);
+      initRafId = requestAnimationFrame(() => setDisplayValue(startVal));
     }
 
     if (endVal === 0 && startVal === 0) {
-      setDisplayValue(0);
+      const zeroRafId = requestAnimationFrame(() => setDisplayValue(0));
       prevValueRef.current = 0;
       prevIsForeignRef.current = isForeign;
-      return;
+      return () => {
+        if (initRafId) cancelAnimationFrame(initRafId);
+        cancelAnimationFrame(zeroRafId);
+      };
     }
 
     hasAnimatedInitialRef.current = true;
@@ -297,7 +299,7 @@ const CustomPieTooltip = memo(function CustomPieTooltip({ active, payload, total
 const CustomDashboardLegend = memo(function CustomDashboardLegend({ data, colors, total }) {
   const formatKRW = (v) => new Intl.NumberFormat('ko-KR').format(Math.round(v) || 0);
   return (
-    <div className="mt-2 w-full h-[108px] overflow-y-auto pr-2 custom-scrollbar shrink-0">
+    <div className="mt-2 w-full h-[114px] overflow-y-auto pr-2 custom-scrollbar shrink-0">
       <div className="flex flex-col gap-2">
         {data.map((item, index) => {
           const percent = total > 0 ? ((item.value / total) * 100).toFixed(1) : 0;
@@ -441,7 +443,6 @@ export default function HoldingsPage() {
   const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const [chartReady, setChartReady] = useState(false);
   const [currentStockPage, setCurrentStockPage] = useState(1);
-  const [loadedPeriods, setLoadedPeriods] = useState(new Set(['3개월', '6개월', '1년', '3년']));
   const [currencyFilter, setCurrencyFilter] = useState("ALL"); // ALL, KRW, OVERSEAS
   const [sortBy, setSortBy] = useState("region");
   const [isSortDropdownOpen, setIsSortDropdownOpen] = useState(false);
@@ -833,26 +834,6 @@ export default function HoldingsPage() {
     }
   }, [selectedPeriod, refreshTrendData]);
 
-  // 로딩 완료 후 해당 기간 로드 완료 처리
-  useEffect(() => {
-    if (!isTrendLoading && trendData.length > 0) {
-      setLoadedPeriods(prev => {
-        const next = new Set(prev);
-        // 현재 선택된 기간 추가
-        next.add(selectedPeriod);
-        
-        // 만약 3년치(1095일) 이상 데이터가 있다면 하위 기간들은 모두 로드된 것으로 간주
-        if (trendData.length >= 700) { // 대략 2년 이상 데이터가 있으면 3년 이하 기간들 프리패스
-          next.add("3개월");
-          next.add("6개월");
-          next.add("1년");
-          next.add("3년");
-        }
-        return next;
-      });
-    }
-  }, [isTrendLoading, trendData.length, selectedPeriod]);
-
   // 긴 기간 여부 계산 (3년/전체는 포인트가 많아 linear 보간 사용)
   const isLongPeriod = selectedPeriod === "3년" || selectedPeriod === "전체";
 
@@ -911,12 +892,6 @@ export default function HoldingsPage() {
     ]
     : stockDataRaw;
 
-  const PIE_COLORS = [
-    '#4F46E5', '#10B981', '#F59E0B', '#EF4444',
-    '#8B5CF6', '#EC4899', '#06B6D4', '#F97316',
-    '#6366F1', '#14B8A6', '#84CC16', '#7C3AED'
-  ];
-
   const formatCurrency = (value, currency = 'KRW') => {
     if (value === undefined || value === null) return "0";
     if (currency === 'QTY') return new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 4 }).format(value);
@@ -937,13 +912,6 @@ export default function HoldingsPage() {
       case 'CNY': return '¥ ';
       case 'HKD': return 'HK$ ';
       default: return '';
-    }
-  };
-
-  const getCurrencyStyle = (currency) => {
-    switch (currency) {
-      case 'KRW': return { border: 'border-blue-200', bg: 'bg-blue-50/30', accent: 'bg-blue-500', text: 'text-blue-600', light: 'bg-blue-50' };
-      default: return { border: 'border-amber-200', bg: 'bg-amber-50/30', accent: 'bg-amber-500', text: 'text-amber-700', light: 'bg-amber-50' };
     }
   };
 

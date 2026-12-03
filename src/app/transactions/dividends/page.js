@@ -3,11 +3,10 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 
-import { Edit2, Trash2, Filter, RotateCcw, Plus, X, Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Check, ChevronDown, Coins, Search, PlusCircle, Wallet, TrendingUp, Scale, CheckCircle2, ArrowUpDown, Globe, ArrowLeftRight } from "lucide-react";
+import { Edit2, Trash2, Filter, RotateCcw, Plus, X, Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Check, ChevronDown, Coins, Search, TrendingUp, Scale, CheckCircle2, ArrowUpDown, Globe } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAssets } from "@/contexts/AssetContext";
-import { TransactionManager, TRANSACTION_TYPES, TRADE_TYPES, CURRENCIES } from "@/lib/transactionManager";
-import { GUEST_DIVIDEND_TRANSACTIONS } from "@/lib/guestMockData";
+import { TransactionManager, TRANSACTION_TYPES, TRADE_TYPES } from "@/lib/transactionManager";
 import MobileTransactionList from "@/app/components/mobile/MobileTransactionList";
 import { useAnimatedModal } from "@/hooks/useAnimatedModal";
 import DividendModal from "./DividendModal";
@@ -165,8 +164,7 @@ function AnimatedDividendCounter({
   showSign = false,
   duration = 800,
   isRate = false,
-  decimals = 0,
-  isCount = false
+  decimals = 0
 }) {
   const [displayValue, setDisplayValue] = useState(0);
   const prevValueRef = useRef(0);
@@ -261,20 +259,6 @@ const formatSubUSD = (num) => {
 
 
 
-const getCurrencyBadgeStyles = (currency) => {
-  const styles = {
-    'KRW': 'bg-blue-50 text-blue-600 border-blue-200',
-    'USD': 'bg-emerald-50 text-emerald-600 border-emerald-200',
-    'JPY': 'bg-rose-50 text-rose-600 border-rose-200',
-    'EUR': 'bg-indigo-50 text-indigo-600 border-indigo-200',
-    'HKD': 'bg-amber-50 text-amber-600 border-amber-200',
-    'CNY': 'bg-red-50 text-red-600 border-red-200',
-    'GBP': 'bg-violet-50 text-violet-600 border-violet-200'
-  };
-  return styles[currency] || 'bg-slate-50 text-slate-400 border-slate-100';
-};
-
-
 // Korean IME → English keyboard mapping (standard Korean QWERTY layout)
 const KO_TO_EN = {
   'ㅂ': 'q', 'ㅈ': 'w', 'ㄷ': 'e', 'ㄱ': 'r', 'ㅅ': 't', 'ㅛ': 'y', 'ㅕ': 'u', 'ㅑ': 'i', 'ㅐ': 'o', 'ㅔ': 'p',
@@ -329,134 +313,10 @@ const transliterateKOtoEN = (text) => {
   return result.toUpperCase();
 };
 
-// ── 고성능 종목 검색 입력 컴포넌트 (부모 대형 컴포넌트 리렌더링 차단 & 한글 IME 끊김 완벽 해결) ──
-const FastStockInput = React.memo(React.forwardRef(function FastStockInput(
-  { value, onChange, onEnter, onTab, onArrowDown, onArrowUp, onEscape, className, placeholder },
-  ref
-) {
-  const [localVal, setLocalVal] = useState(value || '');
-  const debounceTimerRef = useRef(null);
-
-  useEffect(() => {
-    setLocalVal(value || '');
-  }, [value]);
-
-  const handleChange = (e) => {
-    const next = e.target.value.toUpperCase();
-    setLocalVal(next);
-
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    debounceTimerRef.current = setTimeout(() => {
-      onChange(next);
-    }, 250);
-  };
-
-  const handleBlur = () => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    onChange(localVal);
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      onChange(localVal);
-      if (onEnter) onEnter(e, localVal);
-    } else if (e.key === 'Tab') {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      onChange(localVal);
-      if (onTab) onTab(e);
-    } else if (e.key === 'ArrowDown') {
-      if (onArrowDown) onArrowDown(e);
-    } else if (e.key === 'ArrowUp') {
-      if (onArrowUp) onArrowUp(e);
-    } else if (e.key === 'Escape') {
-      if (onEscape) onEscape(e);
-    }
-  };
-
-  return (
-    <input
-      ref={ref}
-      type="text"
-      placeholder={placeholder}
-      value={localVal}
-      onChange={handleChange}
-      onBlur={handleBlur}
-      onKeyDown={handleKeyDown}
-      className={className}
-    />
-  );
-}));
-
-// ── 고성능 숫자 입력 컴포넌트 (배당금, 수량 고속 입력 시 밀림/버벅임 완벽 방지) ──
-const FastNumberInput = React.memo(React.forwardRef(function FastNumberInput(
-  { value, onChange, onBlur, onKeyDown, className, placeholder, inputMode = "numeric", isDecimal = false, maxLength = 12, ...props },
-  ref
-) {
-  const [localVal, setLocalVal] = useState(value || '');
-  const timerRef = useRef(null);
-
-  useEffect(() => {
-    setLocalVal(value || '');
-  }, [value]);
-
-  const handleChange = (e) => {
-    let raw = e.target.value.replace(/,/g, '');
-    let formatted = "";
-
-    if (isDecimal) {
-      if (/[^0-9.]/.test(raw)) return;
-      const parts = raw.split('.');
-      if (parts.length > 2) return;
-      if (parts[1] && parts[1].length > 2) return;
-      if (parts[0].length > maxLength) return;
-      if (parts[0] !== "") {
-        formatted = Number(parts[0]).toLocaleString('ko-KR');
-      }
-      if (raw.includes('.') || (parts[1] !== undefined)) {
-        formatted += "." + (parts[1] || "");
-      }
-    } else {
-      const digitsOnly = raw.replace(/[^\d]/g, '');
-      if (digitsOnly.length > maxLength) return;
-      formatted = digitsOnly === '' ? '' : Number(digitsOnly).toLocaleString('ko-KR');
-    }
-
-    setLocalVal(formatted);
-
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      onChange(formatted);
-    }, 120);
-  };
-
-  const handleInputBlur = (e) => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    onChange(localVal);
-    if (onBlur) onBlur(e);
-  };
-
-  return (
-    <input
-      ref={ref}
-      type="text"
-      inputMode={inputMode}
-      placeholder={placeholder}
-      value={localVal}
-      onChange={handleChange}
-      onBlur={handleInputBlur}
-      onKeyDown={onKeyDown}
-      className={className}
-      {...props}
-    />
-  );
-}));
-
 export default function TransactionsPage() {
 
   const { user } = useAuth();
   const { refreshAssets, dividendTransactions, isTransactionsLoading, refreshTransactions, accounts, accountNameById, isAccountsLoading, refreshAccounts } = useAssets();
-  const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isStockModalOpen, setIsStockModalOpen] = useState(false);
@@ -476,8 +336,6 @@ export default function TransactionsPage() {
   const ITEMS_PER_PAGE = 9;
 
   const [isStockDropdownOpen, setIsStockDropdownOpen] = useState(false);
-  const [searchedStocks, setSearchedStocks] = useState([]);
-  const [isSearchingStock, setIsSearchingStock] = useState(false);
   const [stockSearchResults, setStockSearchResults] = useState([]);
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
   const [isNameFocused, setIsNameFocused] = useState(false);
@@ -488,7 +346,6 @@ export default function TransactionsPage() {
   const accountTypeInputRef = useRef(null);
 
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
-  const [selectedAccountId, setSelectedAccountId] = useState(null);
   const [isAccountTypeDropdownOpen, setIsAccountTypeDropdownOpen] = useState(false);
   const [accountForm, setAccountForm] = useState({ institution: '', type: '' });
   const [accountDeleteConfirm, setAccountDeleteConfirm] = useState({ isOpen: false, name: '' });
@@ -557,29 +414,20 @@ export default function TransactionsPage() {
   };
   const [isSectorDropdownOpen, setIsSectorDropdownOpen] = useState(false);
   const [isCurrencyDropdownOpen, setIsCurrencyDropdownOpen] = useState(false);
-  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   const [stockForm, setStockForm] = useState({ name: '', code: '', sector: '', currency: 'KRW', exchange_code: '' });
   const [isStockSubmitting, setIsStockSubmitting] = useState(false);
 
-  const calendarRef = useRef(null);
-  const calendarButtonRef = useRef(null);
   const currencyRef = useRef(null);
-  const stockRef = useRef(null);
 
   const sectorRef = useRef(null);
   const stockModalNameRef = useRef(null);
   const stockModalCodeRef = useRef(null);
   const stockDropdownRef = useRef(null);
-  const priceRef = useRef(null);
-  const yearRef = useRef(null);
   const accountListRef = useRef(null);
   const stockListRef = useRef(null);
-  const accountRef = useRef(null);
-  const monthRef = useRef(null);
-  const dayRef = useRef(null);
 
-  const [focusedAccountIndex, setFocusedAccountIndex] = useState(-1);
+  const [focusedAccountIndex] = useState(-1);
   const [stockFocusedIndex, setStockFocusedIndex] = useState(-1);
 
 
@@ -838,11 +686,10 @@ export default function TransactionsPage() {
     return dt;
   }, [user, dividendTransactions]);
 
-  // 전역 상태가 변경되면 로컬 필터링용 데이터 업데이트
+  // 전역 상태가 변경되면 로컬 로딩 상태 업데이트
   useEffect(() => {
-    setTransactions(allTransactions);
     setLoading(isTransactionsLoading);
-  }, [allTransactions, isTransactionsLoading]);
+  }, [isTransactionsLoading]);
 
   // 사용자 데이터 로드
   useEffect(() => {
@@ -972,14 +819,6 @@ export default function TransactionsPage() {
     }
   }, [stockFocusedIndex, isFilterStockDropdownOpen, stockSearchResults.length]);
 
-
-  const loadAccounts = async () => {
-    await refreshAccounts();
-  };
-
-  const loadTransactions = async () => {
-    await refreshTransactions();
-  };
 
   useEffect(() => {
     const handleClickOutsideSearchDropdown = (event) => {
@@ -1249,7 +1088,6 @@ export default function TransactionsPage() {
       return;
     }
 
-    setIsSearchingStock(true);
     try {
       const results = await TransactionManager.searchStocksByName(query, null);
       if (results && results.length > 0) {
@@ -1283,8 +1121,6 @@ export default function TransactionsPage() {
       console.error('종목 검색 오류:', err);
       setStockSearchResults([]);
       setIsFilterStockDropdownOpen(false);
-    } finally {
-      setIsSearchingStock(false);
     }
   };
 
@@ -1292,7 +1128,6 @@ export default function TransactionsPage() {
     const searchTerm = (val || '').trim();
     
     setIsFilterStockDropdownOpen(true);
-    setIsSearchingStock(true);
     try {
       const results = await TransactionManager.searchStocksByName(searchTerm, null);
       const currencyOrder = (c) => c === 'KRW' ? 0 : c === 'USD' ? 1 : 2;
@@ -1310,59 +1145,6 @@ export default function TransactionsPage() {
       setStockSearchResults([]);
       setStockFocusedIndex(-1);
       setFocusedStockIndex(-1);
-    } finally {
-      setIsSearchingStock(false);
-    }
-  };
-
-  const handleFilterDateChange = (field, value) => {
-    const digits = value.replace(/[^0-9]/g, '');
-    if (digits.length <= 6) {
-      setTempFilters(prev => ({ ...prev, [field]: digits }));
-      setSelectedQuickPeriod(null);
-    }
-  };
-
-  const handleFilterDateFocus = (field, value) => {
-    if (value && value.includes('-')) {
-      const stripped = value.replace(/-/g, '').substring(2);
-      setTempFilters(prev => ({ ...prev, [field]: stripped }));
-    }
-  };
-
-  const handleFilterDateBlur = (event, field, value, ref) => {
-    if (!value) return;
-    if (event.relatedTarget && event.relatedTarget.getAttribute('data-quick-period') === 'true') return;
-    if (value && typeof value === 'string' && value.includes('-')) return;
-
-    const digits = value.replace(/[^0-9]/g, '');
-    if (digits.length > 0 && digits.length < 6) {
-      showAlert("입력 오류", "날짜는 6자리(YYMMDD)로 입력해주세요.", "error", ref);
-      return;
-    }
-
-    if (digits.length === 6) {
-      const yyStr = digits.substring(0, 2);
-      const mmStr = digits.substring(2, 4);
-      const ddStr = digits.substring(4, 6);
-      const yy = parseInt(yyStr);
-      const mm = parseInt(mmStr);
-      const dd = parseInt(ddStr);
-      
-      const currentYearShort = new Date().getFullYear() % 100;
-      if (yy > currentYearShort) {
-        showAlert("입력 오류", "미래의 년도는 입력할 수 없습니다.", "error", ref);
-        return;
-      }
-      if (mm < 1 || mm > 12) {
-        showAlert("입력 오류", "월은 01~12 사이로 입력해주세요.", "error", ref);
-        return;
-      }
-      if (dd < 1 || dd > 31) {
-        showAlert("입력 오류", "일은 01~31 사이로 입력해주세요.", "error", ref);
-        return;
-      }
-      setTempFilters(prev => ({ ...prev, [field]: `20${yyStr}-${mmStr}-${ddStr}` }));
     }
   };
 

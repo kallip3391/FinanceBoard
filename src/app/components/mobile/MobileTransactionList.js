@@ -14,6 +14,7 @@ import {
   Globe,
   Coins,
   Calendar,
+  List,
 } from "lucide-react";
 
 // ── 종목 한글 매핑 ──
@@ -353,14 +354,15 @@ function MobileTransactionList({
             <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-3.5 sm:p-4 flex flex-col gap-3">
               {/* 서브 바: 건수 표시 및 [초기화] [필터] [등록] 버튼 */}
               <div className="flex items-center justify-between">
-                <div className="h-8 flex items-center gap-2">
-                  <div
-                    className={`w-1.5 h-4.5 rounded-full ${
+                <div className="h-8 flex items-center gap-1.5">
+                  <List
+                    size={16}
+                    className={`shrink-0 ${
                       type === "trading"
-                        ? "bg-blue-600"
+                        ? "text-blue-600"
                         : type === "overseas"
-                        ? "bg-emerald-600"
-                        : "bg-indigo-600"
+                        ? "text-emerald-600"
+                        : "text-indigo-600"
                     }`}
                   />
                   <span className="text-[15px] font-black text-slate-800 leading-none tracking-tight">

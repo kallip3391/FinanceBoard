@@ -52,7 +52,6 @@ function TradingFilterModal({
   const [isFilterToCalendarOpen, setIsFilterToCalendarOpen] = useState(false);
   const [isFilterStockDropdownOpen, setIsFilterStockDropdownOpen] = useState(false);
   const [stockSearchResults, setStockSearchResults] = useState([]);
-  const [isSearchingStock, setIsSearchingStock] = useState(false);
   const [focusedStockIndex, setFocusedStockIndex] = useState(-1);
 
   const filterDateFromRef = useRef(null);
@@ -63,12 +62,14 @@ function TradingFilterModal({
   const filterStockListRef = useRef(null);
 
   useEffect(() => {
-    setMounted(true);
+    const rafId = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(rafId);
   }, []);
 
   // 모달이 열릴 때 부모의 현재 activeFilters로 로컬 상태 초기화
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const rafId = requestAnimationFrame(() => {
       const typeLabel = tradeTypeFilter === 'BUY' ? '매수' : tradeTypeFilter === 'SELL' ? '매도' : (activeFilters?.type || '전체');
       setTempFilters({
         dateFrom: activeFilters?.dateFrom || '',
@@ -84,7 +85,8 @@ function TradingFilterModal({
       setIsFilterToCalendarOpen(false);
       setIsFilterStockDropdownOpen(false);
       setStockSearchResults([]);
-    }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [isOpen, activeFilters, currencyFilter, tradeTypeFilter]);
 
   // 바깥 클릭 감지
@@ -140,39 +142,6 @@ function TradingFilterModal({
     }
   }, []);
 
-  // 종목 검색 실행
-  const handleStockSearch = useCallback(async (term) => {
-    let cleanTerm = (term || '').trim();
-    const match = cleanTerm.match(/\[(.*?)\]/);
-    if (match && match[1]) {
-      cleanTerm = match[1];
-    } else {
-      const parts = cleanTerm.split('] ');
-      if (parts.length > 1) cleanTerm = parts[1];
-    }
-
-    if (!cleanTerm) {
-      setStockSearchResults([]);
-      setIsFilterStockDropdownOpen(false);
-      return;
-    }
-
-    setIsSearchingStock(true);
-    setIsFilterStockDropdownOpen(true);
-    setFocusedStockIndex(0);
-
-    try {
-      const results = await TransactionManager.searchStocksByName(cleanTerm, null);
-      setStockSearchResults(results || []);
-      if (results && results.length > 0) setFocusedStockIndex(0);
-    } catch (err) {
-      console.error(err);
-      setStockSearchResults([]);
-    } finally {
-      setIsSearchingStock(false);
-    }
-  }, []);
-
   // 검색 인풋 엔터키 처리 (드롭다운 열려있을 시 첫 번째/선택 항목 즉시 선택 및 입력)
   const handleFilterStockEnter = useCallback(async (val) => {
     const query = val ? val.trim() : '';
@@ -191,7 +160,6 @@ function TradingFilterModal({
     }
 
     try {
-      setIsSearchingStock(true);
       const results = await TransactionManager.searchStocksByName(query, null);
       if (results && results.length > 0) {
         setStockSearchResults(results);
@@ -204,8 +172,6 @@ function TradingFilterModal({
     } catch (err) {
       console.error(err);
       setStockSearchResults([]);
-    } finally {
-      setIsSearchingStock(false);
     }
   }, [isFilterStockDropdownOpen, focusedStockIndex, stockSearchResults, handleSelectFilterStock]);
 

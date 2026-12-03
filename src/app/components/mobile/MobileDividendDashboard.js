@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
@@ -352,6 +352,91 @@ const getTopRoundedPath = (x, y, width, height, radius = 3) => {
   if (width <= 0 || height <= 0) return '';
   const r = Math.min(radius, width / 2, height);
   return `M${x},${y + height} L${x},${y + r} A${r},${r} 0 0 1 ${x + r},${y} L${x + width - r},${y} A${r},${r} 0 0 1 ${x + width},${y + r} L${x + width},${y + height} Z`;
+};
+
+const MobileRollingNumber = function MobileRollingNumber({
+  value,
+  duration = 650,
+  decimals = 0,
+  prefix = "",
+  suffix = "",
+  showSign = false,
+  formatFn,
+  emptyText = "-"
+}) {
+  const spanRef = useRef(null);
+  const prevValueRef = useRef(null);
+  const isFirstMountRef = useRef(true);
+  const formatRef = useRef(null);
+
+  const format = useCallback(
+    (num) => {
+      if (num == null || isNaN(num)) return emptyText;
+      if (formatFn) return formatFn(num);
+      const sign = showSign && num > 0 ? "+" : "";
+      return `${prefix}${sign}${Number(num).toFixed(decimals)}${suffix}`;
+    },
+    [formatFn, decimals, prefix, suffix, showSign, emptyText]
+  );
+
+  useEffect(() => {
+    formatRef.current = format;
+  }, [format]);
+
+  useEffect(() => {
+    const fmt = formatRef.current || format;
+    if (value == null || isNaN(Number(value))) {
+      if (spanRef.current) spanRef.current.textContent = emptyText;
+      prevValueRef.current = null;
+      return;
+    }
+
+    const endVal = Number(value);
+
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      if (spanRef.current) spanRef.current.textContent = fmt(endVal);
+      prevValueRef.current = endVal;
+      return;
+    }
+
+    const startVal = prevValueRef.current != null ? prevValueRef.current : endVal;
+    if (startVal === endVal) {
+      if (spanRef.current) spanRef.current.textContent = fmt(endVal);
+      return;
+    }
+
+    let startTime = null;
+    let animationFrame;
+
+    const step = (timestamp) => {
+      if (!startTime) startTime = timestamp;
+      const progress = Math.min((timestamp - startTime) / duration, 1);
+      const easeProgress = 1 - Math.pow(1 - progress, 4);
+      const current = startVal + (endVal - startVal) * easeProgress;
+      const activeFmt = formatRef.current || format;
+
+      if (spanRef.current) {
+        spanRef.current.textContent = activeFmt(current);
+      }
+
+      if (progress < 1) {
+        animationFrame = requestAnimationFrame(step);
+      } else {
+        if (spanRef.current) spanRef.current.textContent = activeFmt(endVal);
+        prevValueRef.current = endVal;
+      }
+    };
+
+    animationFrame = requestAnimationFrame(step);
+    return () => {
+      if (animationFrame) cancelAnimationFrame(animationFrame);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, duration]);
+
+  const initialNum = value != null && !isNaN(Number(value)) ? Number(value) : null;
+  return <span ref={spanRef}>{format(initialNum)}</span>;
 };
 
 const MobileDividendChart = React.memo(function MobileDividendChart({
@@ -886,12 +971,15 @@ export default function MobileDividendDashboard({
           {/* 상단 통계 수치 바 */}
           <div className="flex justify-between items-start mb-3 pb-3 border-b border-slate-100">
             <div>
-              <span className="text-[11px] font-semibold text-slate-400 block mb-0.5">
-                <span className="text-xs font-black text-emerald-600">&lt;{selectedYear}년&gt;</span> 총 배당금
-              </span>
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <Sprout size={16} className="text-emerald-600 shrink-0" />
+                <span className="text-[13.5px] font-black text-slate-700 tracking-tight">
+                  <span className="text-emerald-600">&lt;{selectedYear}년&gt;</span> 총 배당금
+                </span>
+              </div>
               <div className="flex items-baseline gap-1">
                 <span className="text-2xl font-black text-slate-900 tracking-tight tabular-nums">
-                  {formatCurrency(yearTotal)}
+                  <MobileRollingNumber value={yearTotal} decimals={0} formatFn={(v) => formatCurrency(Math.round(v))} />
                 </span>
                 <span className="text-sm font-bold text-slate-500">원</span>
               </div>
@@ -900,10 +988,20 @@ export default function MobileDividendDashboard({
             <div className="text-right flex flex-col items-end">
               <span className="text-[11px] font-semibold text-slate-400 block mb-0.5">월평균</span>
               <span className="text-sm font-black text-emerald-600 tabular-nums">
-                {formatCurrency(avgMonthly)}원
+                <MobileRollingNumber
+                  value={avgMonthly}
+                  decimals={0}
+                  formatFn={(v) => `${formatCurrency(Math.round(v))}원`}
+                />
               </span>
-              <span className="text-[10px] text-slate-400 mt-0.5 font-medium">
-                총 {monthly12Data.yearCount}건
+              <span className="text-[10px] text-slate-400 mt-0.5 font-medium tabular-nums">
+                총{" "}
+                <MobileRollingNumber
+                  value={monthly12Data.yearCount}
+                  decimals={0}
+                  formatFn={(v) => `${Math.round(v)}`}
+                />
+                건
               </span>
             </div>
           </div>
@@ -1054,7 +1152,8 @@ export default function MobileDividendDashboard({
             {/* 1. 상단 총 실현손익 요약 카드 (거래내역 스타일 피드 리프트) */}
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 opacity-0 animate-feed-lift stagger-1">
               <div className="flex justify-between items-start mb-3 pb-3 border-b border-slate-100">
-                <div className="flex items-center">
+                <div className="flex items-center gap-1.5">
+                  <TrendingUp size={16} className="text-violet-600 shrink-0" />
                   <span className="text-[13.5px] font-black text-slate-700 tracking-tight">
                     총 실현손익
                   </span>

@@ -2,11 +2,10 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { Edit2, Trash2, Filter, RotateCcw, X, Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Check, ArrowLeftRight, Plus, Search, ChevronDown, PlusCircle, Wallet, ArrowUpDown, CheckCircle2, TrendingUp, Scale, Award, Coins } from "lucide-react";
+import { Edit2, Trash2, RotateCcw, X, Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Check, ArrowLeftRight, Plus, Search, ChevronDown, PlusCircle, Wallet, ArrowUpDown, CheckCircle2, TrendingUp, Scale, Award } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAssets } from "@/contexts/AssetContext";
 import { TransactionManager, TRANSACTION_TYPES, TRADE_TYPES } from "@/lib/transactionManager";
-import { GUEST_DOMESTIC_TRANSACTIONS, GUEST_OVERSEAS_TRANSACTIONS } from "@/lib/guestMockData";
 import MobileTransactionList from "@/app/components/mobile/MobileTransactionList";
 import { useAnimatedModal } from "@/hooks/useAnimatedModal";
 import TradingModal, { getStockType } from "./TradingModal";
@@ -242,16 +241,16 @@ function AnimatedDateText({ dateStr, duration = 800 }) {
 
   useEffect(() => {
     if (!dateStr || dateStr === '-') {
-      setDisplayDate('-');
+      const rafId = requestAnimationFrame(() => setDisplayDate('-'));
       prevDateRef.current = '-';
-      return;
+      return () => cancelAnimationFrame(rafId);
     }
 
     const parts = String(dateStr).split('.');
     if (parts.length !== 3) {
-      setDisplayDate(dateStr);
+      const rafId = requestAnimationFrame(() => setDisplayDate(dateStr));
       prevDateRef.current = dateStr;
-      return;
+      return () => cancelAnimationFrame(rafId);
     }
 
     const year = parts[0];
@@ -410,195 +409,10 @@ const calculateAmountAndKRW = (qtyStr, priceStr, currency, rateStr) => {
   return { amount, totalKRW };
 };
 
-// ── 고성능 종목 검색 입력 컴포넌트 (부모 5000줄 전체 리렌더링 차단 & 한글 IME 끊김/두두둑 버퍼링 완벽 해결) ──
-const FastStockInput = React.memo(React.forwardRef(function FastStockInput(
-  { value, onChange, onEnter, onTab, onArrowDown, onArrowUp, onEscape, className, placeholder },
-  ref
-) {
-  const [localVal, setLocalVal] = useState(value || '');
-  const debounceTimerRef = useRef(null);
-
-  useEffect(() => {
-    setLocalVal(value || '');
-  }, [value]);
-
-  const handleChange = (e) => {
-    const next = e.target.value.toUpperCase();
-    setLocalVal(next);
-
-    // 부모 대형 컴포넌트 리렌더링으로 인한 타이핑 렉 방지 (입력 멈춘 후 부모 동기화)
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    debounceTimerRef.current = setTimeout(() => {
-      onChange(next);
-    }, 250);
-  };
-
-  const handleBlur = () => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    onChange(localVal);
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      onChange(localVal);
-      if (onEnter) onEnter(e, localVal);
-    } else if (e.key === 'Tab') {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      onChange(localVal);
-      if (onTab) onTab(e);
-    } else if (e.key === 'ArrowDown') {
-      if (onArrowDown) onArrowDown(e);
-    } else if (e.key === 'ArrowUp') {
-      if (onArrowUp) onArrowUp(e);
-    } else if (e.key === 'Escape') {
-      if (onEscape) onEscape(e);
-    }
-  };
-
-  return (
-    <input
-      ref={ref}
-      type="text"
-      placeholder={placeholder}
-      value={localVal}
-      onChange={handleChange}
-      onBlur={handleBlur}
-      onKeyDown={handleKeyDown}
-      className={className}
-    />
-  );
-}));
-
-const FastFilterStockInput = React.memo(React.forwardRef(function FastFilterStockInput(
-  { value, onChange, onEnter, onTab, onArrowDown, onArrowUp, onEscape, className, placeholder },
-  ref
-) {
-  const [localVal, setLocalVal] = useState(value || '');
-  const debounceTimerRef = useRef(null);
-
-  useEffect(() => {
-    setLocalVal(value || '');
-  }, [value]);
-
-  const handleChange = (e) => {
-    const next = e.target.value.toUpperCase();
-    setLocalVal(next);
-
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    debounceTimerRef.current = setTimeout(() => {
-      onChange(next);
-    }, 250);
-  };
-
-  const handleBlur = () => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    onChange(localVal);
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      onChange(localVal);
-      if (onEnter) onEnter(e, localVal);
-    } else if (e.key === 'Tab') {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      onChange(localVal);
-      if (onTab) onTab(e);
-    } else if (e.key === 'ArrowDown') {
-      if (onArrowDown) onArrowDown(e);
-    } else if (e.key === 'ArrowUp') {
-      if (onArrowUp) onArrowUp(e);
-    } else if (e.key === 'Escape') {
-      if (onEscape) onEscape(e);
-    }
-  };
-
-  return (
-    <input
-      ref={ref}
-      type="text"
-      placeholder={placeholder}
-      value={localVal}
-      onChange={handleChange}
-      onBlur={handleBlur}
-      onKeyDown={handleKeyDown}
-      className={className}
-    />
-  );
-}));
-
-// ── 고성능 숫자 입력 컴포넌트 (수량, 단가 연속 고속 입력 시 밀림/버벅임 완벽 방지) ──
-const FastNumberInput = React.memo(React.forwardRef(function FastNumberInput(
-  { value, onChange, onBlur, onKeyDown, className, placeholder, inputMode = "numeric", isDecimal = false, maxLength = 12, ...props },
-  ref
-) {
-  const [localVal, setLocalVal] = useState(value || '');
-  const timerRef = useRef(null);
-
-  useEffect(() => {
-    setLocalVal(value || '');
-  }, [value]);
-
-  const handleChange = (e) => {
-    let raw = e.target.value.replace(/,/g, '');
-    let formatted = "";
-
-    if (isDecimal) {
-      if (/[^0-9.]/.test(raw)) return;
-      const parts = raw.split('.');
-      if (parts.length > 2) return;
-      if (parts[1] && parts[1].length > 2) return;
-      if (parts[0].length > maxLength) return;
-      if (parts[0] !== "") {
-        formatted = Number(parts[0]).toLocaleString('ko-KR');
-      }
-      if (raw.includes('.') || (parts[1] !== undefined)) {
-        formatted += "." + (parts[1] || "");
-      }
-    } else {
-      const digitsOnly = raw.replace(/[^\d]/g, '');
-      if (digitsOnly.length > maxLength) return;
-      formatted = digitsOnly === '' ? '' : Number(digitsOnly).toLocaleString('ko-KR');
-    }
-
-    // 1. 로컬 인풋 즉시 갱신 (0ms 지연 없음)
-    setLocalVal(formatted);
-
-    // 2. 부모 대형 컴포넌트 리렌더링 디바운스 (연속 빠른 입력 시 끊김 완벽 방지)
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      onChange(formatted);
-    }, 120);
-  };
-
-  const handleInputBlur = (e) => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    onChange(localVal);
-    if (onBlur) onBlur(e);
-  };
-
-  return (
-    <input
-      ref={ref}
-      type="text"
-      inputMode={inputMode}
-      placeholder={placeholder}
-      value={localVal}
-      onChange={handleChange}
-      onBlur={handleInputBlur}
-      onKeyDown={onKeyDown}
-      className={className}
-      {...props}
-    />
-  );
-}));
-
 export default function TransactionsPage() {
 
   const { user } = useAuth();
   const { refreshAssets, domesticTransactions, overseasTransactions, otherTransactions, isTransactionsLoading, refreshTransactions, accounts, accountNameById, isAccountsLoading, refreshAccounts } = useAssets();
-  const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState(null);
@@ -608,10 +422,6 @@ export default function TransactionsPage() {
   const [alertModal, setAlertModal] = useState({ isOpen: false, title: '', message: '', type: 'error', focusRef: null });
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 9;
-  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
-  const [isFilterFromCalendarOpen, setIsFilterFromCalendarOpen] = useState(false);
-  const [isFilterToCalendarOpen, setIsFilterToCalendarOpen] = useState(false);
-  const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isAccountTypeDropdownOpen, setIsAccountTypeDropdownOpen] = useState(false);
   const [isStockModalOpen, setIsStockModalOpen] = useState(false);
@@ -620,7 +430,6 @@ export default function TransactionsPage() {
   const [isCurrencyDropdownOpen, setIsCurrencyDropdownOpen] = useState(false);
   const [accountForm, setAccountForm] = useState({ institution: '', type: '일반' });
   const [stockForm, setStockForm] = useState({ name: '', code: '', sector: '', currency: 'KRW', exchange_code: '' });
-  const [selectedAccountId, setSelectedAccountId] = useState(null);
   const [isStockSubmitting, setIsStockSubmitting] = useState(false);
 
   // ── 상단 툴바 및 필터 상태 ──
@@ -692,7 +501,6 @@ export default function TransactionsPage() {
       document.body.style.top = '';
     };
   }, [isFilterMounted, isModalMounted, isStockMounted, isAccountMounted, alertMounted, deleteMounted, stockDeleteMounted, accountDeleteMounted]);
-  const [isFilterTypeDropdownOpen, setIsFilterTypeDropdownOpen] = useState(false);
   const [activeFilters, setActiveFilters] = useState({
     dateFrom: '',
     dateTo: '',
@@ -888,23 +696,12 @@ export default function TransactionsPage() {
     setCurrentPage(1);
   };
   const accountTypeRef = useRef(null);
-  const accountDropdownRef = useRef(null);
-  const calendarRef = useRef(null);
-  const calendarButtonRef = useRef(null);
   const institutionRef = useRef(null);
   const accountTypeInputRef = useRef(null);
   const sectorRef = useRef(null);
   const currencyRef = useRef(null);
   const stockModalNameRef = useRef(null);
   const stockModalCodeRef = useRef(null);
-  const stockRef = useRef(null);
-  const stockCodeRef = useRef(null);
-  const quantityRef = useRef(null);
-  const priceRef = useRef(null);
-  const accountListRef = useRef(null);
-  const stockListRef = useRef(null);
-  const accountRef = useRef(null);
-  const typeDropdownRef = useRef(null);
 
   // ── 종목 추가 모달: 국내/해외/기타 마켓 전환 ──
   const handleStockMarketTypeChange = (type) => {
@@ -1075,10 +872,6 @@ export default function TransactionsPage() {
     }
   };
 
-  const [isStockDropdownOpen, setIsStockDropdownOpen] = useState(false);
-  const [searchedStocks, setSearchedStocks] = useState([]);
-  const [isSearchingStock, setIsSearchingStock] = useState(false);
-  const stockDropdownRef = useRef(null);
   const [stockSearchResults, setStockSearchResults] = useState([]);
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
   const [isNameFocused, setIsNameFocused] = useState(false);
@@ -1108,11 +901,10 @@ export default function TransactionsPage() {
     return [...dt, ...ot, ...other].filter(tx => Boolean(tx.stock_name || tx.security?.name || tx.stock));
   }, [user, domesticTransactions, overseasTransactions, otherTransactions]);
 
-  // 전역 상태가 변경되면 로컬 필터링용 데이터 업데이트
+  // 전역 상태가 변경되면 로컬 로딩 상태 업데이트
   useEffect(() => {
-    setTransactions(allTransactions);
     setLoading(isTransactionsLoading);
-  }, [allTransactions, isTransactionsLoading]);
+  }, [isTransactionsLoading]);
 
   // 사용자 데이터 로드
   useEffect(() => {
@@ -1502,10 +1294,6 @@ export default function TransactionsPage() {
     try {
       await TransactionManager.deleteAccountByName(accountDeleteConfirm.name.trim());
       setFormData(prev => ({ ...prev, account: '' }));
-      setSelectedAccountId(null);
-      if (isAccountDropdownOpen) {
-        await refreshAccounts();
-      }
       setAccountDeleteConfirm({ isOpen: false, name: '' });
       showAlert("삭제 완료", "계좌가 삭제되었습니다.", "success");
     } catch (err) {
