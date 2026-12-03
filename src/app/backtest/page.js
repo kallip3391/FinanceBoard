@@ -120,6 +120,12 @@ export default function BacktestPage() {
   const [alertModal, setAlertModal] = useState({ isOpen: false, title: "", message: "", type: "error", align: "center" });
   const { mounted: alertMounted, isClosing: alertClosing } = useAnimatedModal(alertModal.isOpen);
   const alertOpenedAtRef = useRef(0);
+  const [runBtnTooltipPos, setRunBtnTooltipPos] = useState(null);
+  const {
+    data: activeRunTooltip,
+    isOpen: isRunTooltipOpen,
+    isClosing: isRunTooltipClosing
+  } = useAnimatedDataModal(portfolio.length === 0 ? runBtnTooltipPos : null, 150);
 
   const showAlert = (title, message, type = "error", align = "center") => {
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
@@ -1165,22 +1171,40 @@ export default function BacktestPage() {
           </div>
 
           {/* 백테스트 실행하기 메인 액션 버튼 */}
-          <button
-            onClick={runBacktest}
-            disabled={loading}
-            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-black text-sm tracking-tight shadow-md shadow-indigo-500/25 transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99]"
+          <div
+            className="w-full"
+            onMouseEnter={(e) => {
+              if (portfolio.length === 0) {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setRunBtnTooltipPos({
+                  top: rect.top,
+                  left: rect.left + rect.width / 2
+                });
+              }
+            }}
+            onMouseLeave={() => setRunBtnTooltipPos(null)}
           >
-            {loading ? (
-              <>
-                <RefreshCw size={16} className="animate-spin" />
-                <span>백테스트 계산 중...</span>
-              </>
-            ) : (
-              <>
-                <span>🚀 백테스트 실행하기</span>
-              </>
-            )}
-          </button>
+            <button
+              onClick={runBacktest}
+              disabled={loading || portfolio.length === 0}
+              className={`w-full py-3 px-4 rounded-xl font-black text-sm tracking-tight transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                portfolio.length === 0
+                  ? "bg-slate-200 text-slate-400 shadow-none"
+                  : "bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white shadow-md shadow-indigo-500/25 disabled:opacity-50 active:scale-[0.99]"
+              }`}
+            >
+              {loading ? (
+                <>
+                  <RefreshCw size={16} className="animate-spin" />
+                  <span>백테스트 계산 중...</span>
+                </>
+              ) : (
+                <>
+                  <span>🚀 백테스트 실행하기</span>
+                </>
+              )}
+            </button>
+          </div>
 
           {errorMsg && (
             <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-semibold leading-relaxed">
@@ -1223,12 +1247,35 @@ export default function BacktestPage() {
               {activeStockTooltip.name}
             </span>
             {activeStockTooltip.code && (
-              <span className="font-mono text-[10px] text-slate-400 border-l border-slate-700/80 pl-2">
+              <span
+                className={`font-mono text-[10px] font-bold border-l border-slate-700/80 pl-2 ${
+                  activeStockTooltip.isDomestic ? "text-blue-300" : "text-amber-300"
+                }`}
+              >
                 {activeStockTooltip.code.toUpperCase()}
               </span>
             )}
             {/* 하단 툴팁 화살표 */}
             <div className="absolute top-full left-5 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ── 종목 미추가 시 실행하기 버튼 호버 툴팁 ── */}
+      {isMounted && isRunTooltipOpen && activeRunTooltip && createPortal(
+        <div
+          className="fixed z-[9999] pointer-events-none -translate-x-1/2 -translate-y-full pb-2 transition-[top,left] duration-150 ease-out"
+          style={{ top: activeRunTooltip.top - 4, left: activeRunTooltip.left }}
+        >
+          <div
+            className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-1.5 whitespace-nowrap font-bold ${
+              isRunTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
+            }`}
+          >
+            <AlertCircle size={13} className="text-amber-400 shrink-0" />
+            <span>1개 이상 종목을 추가하세요</span>
+            <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
           </div>
         </div>,
         document.body

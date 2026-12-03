@@ -1,18 +1,21 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   Compass,
   Search,
   RefreshCw,
-  X,
+  Trash2,
   Plus,
   Check,
+  X,
   AlertCircle,
   Sliders,
   BarChart2
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAnimatedModal, useAnimatedDataModal } from "@/hooks/useAnimatedModal";
 
 const PERIOD_OPTIONS = [
   { id: "1y", label: "1년" },
@@ -20,13 +23,6 @@ const PERIOD_OPTIONS = [
   { id: "5y", label: "5년" },
   { id: "10y", label: "10년" },
   { id: "max", label: "전체" }
-];
-
-const TARGET_DOT_COLORS = [
-  "bg-sky-600",
-  "bg-emerald-500",
-  "bg-amber-500",
-  "bg-rose-500"
 ];
 
 const PAIR_COLOR_PALETTE = [
@@ -363,7 +359,7 @@ function RiskReturnScatterChart({
     const padL = 54;
     const padR = 20;
     const padT = 14;
-    const padB = 36;
+    const padB = 48;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -556,14 +552,14 @@ function RiskReturnScatterChart({
         {xTicks.map((val) => {
           const xx = px(val);
           return (
-            <text key={`x-${val}`} x={xx} y={padT + plotH + 18} textAnchor="middle" fontSize="11.5" fontWeight="600" fill="#64748b">
+            <text key={`x-${val}`} x={xx} y={padT + plotH + 14} textAnchor="middle" fontSize="11.5" fontWeight="600" fill="#64748b">
               {val}%
             </text>
           );
         })}
 
         {/* 축 제목 */}
-        <text x={padL + plotW / 2} y={H - 6} textAnchor="middle" fontSize="12" fontWeight="700" fill="#475569">
+        <text x={padL + plotW / 2} y={H - 3} textAnchor="middle" fontSize="12" fontWeight="700" fill="#475569">
           {xMode === "vol" ? "연환산 변동성 (σ %) →" : "최대낙폭 크기 (|MDD| %) →"}
         </text>
         <text
@@ -574,9 +570,9 @@ function RiskReturnScatterChart({
           fontSize="12"
           fontWeight="700"
           fill="#475569"
-          style={{ writingMode: "vertical-rl", textOrientation: "upright", letterSpacing: "0.5px" }}
+          style={{ writingMode: "vertical-rl", textOrientation: "upright", letterSpacing: "0.2px" }}
         >
-          연환산 수익률
+          연환산<tspan fontSize="5"> </tspan>수익률
         </text>
 
         {/* 페어별 100:0 ~ 0:100 Smooth Bezier 곡선 */}
@@ -722,12 +718,77 @@ export default function RiskReturnPage() {
   const [hiddenTargetSymbols, setHiddenTargetSymbols] = useState([]);
   const [hiddenPairKeys, setHiddenPairKeys] = useState([]);
   const [analyzedTargetSymbols, setAnalyzedTargetSymbols] = useState([]);
+  const [analyzedTargetCodes, setAnalyzedTargetCodes] = useState([]);
+  const [analyzedTargetDoms, setAnalyzedTargetDoms] = useState([]);
+  const [analyzedTargetLabels, setAnalyzedTargetLabels] = useState([]);
 
+  const [isMounted, setIsMounted] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
   const [resultData, setResultData] = useState(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [xMode, setXMode] = useState("vol");
+  const [removingStockKey, setRemovingStockKey] = useState(null);
+  const [shiftCounts, setShiftCounts] = useState({});
+  const removeTimerRef = useRef(null);
+  const [runBtnTooltipPos, setRunBtnTooltipPos] = useState(null);
+  const {
+    data: activeRunTooltip,
+    isOpen: isRunTooltipOpen,
+    isClosing: isRunTooltipClosing
+  } = useAnimatedDataModal(targetStocks.length < 2 ? runBtnTooltipPos : null, 150);
+  const [hoveredStockTooltip, setHoveredStockTooltip] = useState(null);
+  const {
+    data: activeStockTooltip,
+    isOpen: isStockTooltipOpen,
+    isClosing: isStockTooltipClosing
+  } = useAnimatedDataModal(hoveredStockTooltip, 150);
+
+  const [alertModal, setAlertModal] = useState({
+    isOpen: false,
+    title: "",
+    message: "",
+    type: "error"
+  });
+  const { mounted: alertMounted, isClosing: alertClosing } = useAnimatedModal(alertModal.isOpen);
+  const alertOpenedAtRef = useRef(0);
+
+  const showAlert = useCallback((title, message, type = "error") => {
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    alertOpenedAtRef.current = Date.now();
+    setAlertModal({ isOpen: true, title, message, type });
+  }, []);
+
+  const closeAlert = useCallback(() => {
+    setAlertModal((prev) => ({ ...prev, isOpen: false }));
+  }, []);
+
+  useEffect(() => {
+    setIsMounted(true);
+    return () => {
+      if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!alertModal.isOpen) return;
+    const handleModalKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAlert();
+        return;
+      }
+      if ((e.key === "Enter" || e.key === " ") && Date.now() - alertOpenedAtRef.current > 250) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAlert();
+      }
+    };
+    window.addEventListener("keydown", handleModalKeyDown, true);
+    return () => window.removeEventListener("keydown", handleModalKeyDown, true);
+  }, [alertModal.isOpen, closeAlert]);
 
   const toggleTargetChartVisibility = (symbol) => {
     const isCurrentlyHidden = hiddenTargetSymbols.includes(symbol);
@@ -773,10 +834,9 @@ export default function RiskReturnPage() {
   const handleAddTargetStock = (stock) => {
     if (targetStocks.length >= 4) return;
     if (targetStocks.some((s) => s.symbol === stock.symbol)) {
-      setErrorMsg("이미 조회대상종목에 추가된 종목입니다.");
+      showAlert("종목 추가 안내", "이미 조회대상종목에 추가된 종목입니다.", "warning");
       return;
     }
-    setErrorMsg("");
     setHiddenTargetSymbols((prev) => prev.filter((s) => s !== stock.symbol));
     setTargetStocks((prev) => [...prev, stock]);
   };
@@ -789,14 +849,38 @@ export default function RiskReturnPage() {
     }
   };
 
+  const handleAnimatedRemoveStock = (idx, itemKey) => {
+    if (removingStockKey !== null) return;
+    setHoveredStockTooltip(null);
+    setRemovingStockKey(itemKey);
+    const movedKeys = targetStocks
+      .slice(idx + 1)
+      .map((s, offset) => s.symbol || s.code || String(idx + 1 + offset));
+    removeTimerRef.current = setTimeout(() => {
+      setRemovingStockKey(null);
+      if (movedKeys.length > 0) {
+        setShiftCounts((prev) => {
+          const next = { ...prev };
+          movedKeys.forEach((k, offset) => {
+            next[k] = {
+              gen: (prev[k]?.gen || 0) + 1,
+              order: offset
+            };
+          });
+          return next;
+        });
+      }
+      handleRemoveTargetStock(idx);
+    }, 180);
+  };
+
   const handleRunAnalysis = useCallback(async () => {
-    if (targetStocks.length === 0) {
-      setErrorMsg("조회대상종목을 1개 이상 선택해 주세요 (최대 4개).");
+    if (targetStocks.length < 2) {
+      showAlert("분석 안내", "조회대상종목을 2개 이상 선택해 주세요 (최대 4개).", "warning");
       return;
     }
 
     setLoading(true);
-    setErrorMsg("");
     try {
       const res = await fetch("/api/risk-return", {
         method: "POST",
@@ -808,19 +892,31 @@ export default function RiskReturnPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setErrorMsg(json.error || "분석 데이터를 불러오지 못했습니다.");
+        showAlert("분석 오류", json.error || "분석 데이터를 불러오지 못했습니다.", "error");
         return;
       }
       setResultData(json);
       setAnalyzedTargetSymbols(targetStocks.map((s) => s.symbol));
+      setAnalyzedTargetCodes(targetStocks.map((s) => s.code || s.symbol));
+      setAnalyzedTargetDoms(targetStocks.map((s) => isDomesticItem(s)));
+      setAnalyzedTargetLabels(
+        targetStocks.map((s) => {
+          const isDom =
+            s.currency === "KRW" ||
+            /^\d[0-9A-Z]{5}/i.test(s.code) ||
+            s.market === "KOSPI" ||
+            s.market === "KOSDAQ";
+          return isDom ? formatDisplayName(s.name || s.code || s.symbol) : (s.code || s.symbol);
+        })
+      );
       setHiddenPairKeys([]);
       setSelectedIdx(json.defaultSelectedIdx ?? 0);
     } catch {
-      setErrorMsg("네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+      showAlert("네트워크 오류", "네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.", "error");
     } finally {
       setLoading(false);
     }
-  }, [period, targetStocks]);
+  }, [period, targetStocks, showAlert]);
 
   const hiddenTargetIndices = useMemo(() => {
     const set = new Set();
@@ -842,17 +938,22 @@ export default function RiskReturnPage() {
       const colorIdx = map.size;
       if (!map.has(key)) {
         map.add(key);
+        const [i = 0, j = 1] = r.pairIndices || [];
         seen.push({
           pairKey: key,
           pairLabel: r.pairLabel || key,
           pairIndices: r.pairIndices || [],
+          leftCode: analyzedTargetCodes[i] || String(i + 1),
+          rightCode: analyzedTargetCodes[j] || String(j + 1),
+          leftIsDom: Boolean(analyzedTargetDoms[i]),
+          rightIsDom: Boolean(analyzedTargetDoms[j]),
           color: PAIR_COLOR_PALETTE[colorIdx % PAIR_COLOR_PALETTE.length],
           stockDisabled: !isRowStockEnabled(r)
         });
       }
     });
     return seen;
-  }, [resultData, hiddenTargetIndices]);
+  }, [resultData, hiddenTargetIndices, analyzedTargetCodes, analyzedTargetDoms]);
 
   const selectedMix = resultData?.mixRows?.[selectedIdx] || null;
 
@@ -883,24 +984,160 @@ export default function RiskReturnPage() {
 
       {user && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* ── 좌측 컬럼: 상단 입력 + 하단 선택조합 (백테스트와 동일한 너비 및 935px 높이) ── */}
+          {/* ── 좌측 컬럼: 상단 입력 + 중단 조합선택 (640px) + 하단 선택조합 (275px) = 935px ── */}
           <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-5 lg:h-[935px] lg:min-h-[935px] lg:max-h-[935px]">
-            {/* 좌측 상단: 프로파일 설정 & 실행하기 */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3.5 shrink-0">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex-1 min-h-0 flex flex-col gap-3.5">
+              {/* 좌측 상단: 프로파일 설정 & 실행하기 */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 shrink-0 flex flex-col gap-2.5 animate-card-entrance">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                 <h2 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-1.5">
-                  <Sliders size={16} className="text-sky-600" />
+                  <Sliders size={15} className="text-sky-600" />
                   프로파일 설정
                 </h2>
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200/80">
-                  최대 4종목 혼합
+                  최대 4종목
                 </span>
               </div>
 
+              {/* 종목 검색 + 4개 슬롯 */}
+              <div className="min-w-0 flex flex-col gap-2">
+                <StockSearchField
+                  placeholder={
+                    targetStocks.length >= 4
+                      ? "최대 4종목 선택 완료"
+                      : "+ 종목명 / 티커 / 종목코드 입력 후 Enter..."
+                  }
+                  disabled={targetStocks.length >= 4}
+                  ariaLabel="조회대상종목 검색"
+                  onSelect={handleAddTargetStock}
+                  onEmptySearchAlert={(q) =>
+                    showAlert(
+                      "검색 결과 없음",
+                      `"${q}" 검색 결과가 없습니다.\n티커 또는 종목명을 다시 확인해주세요.`,
+                      "error"
+                    )
+                  }
+                />
+
+                {targetStocks.length === 0 ? (
+                  <div className="h-[162px] rounded-xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center text-center p-4 space-y-2 animate-summary-pop">
+                    <div className="w-10 h-10 rounded-full bg-sky-50 text-sky-500 flex items-center justify-center shadow-2xs">
+                      <Plus size={20} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-slate-700">추가된 종목이 없습니다</p>
+                      <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                        상단 검색창에서 종목을 검색하여 추가하세요.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-[162px] w-full min-w-0 grid grid-cols-1 grid-rows-4 gap-1.5">
+                    {[0, 1, 2, 3].map((slotIdx) => {
+                      const item = targetStocks[slotIdx];
+                      if (!item) {
+                        return (
+                          <div
+                            key={`empty-slot-${slotIdx}`}
+                            className="h-9 w-full min-w-0 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex items-center justify-center gap-1.5 text-xs text-slate-400 animate-fade-in"
+                          >
+                            <Plus size={13} />
+                            <span>대상종목 {slotIdx + 1}</span>
+                          </div>
+                        );
+                      }
+                      const isVisible = !hiddenTargetSymbols.includes(item.symbol);
+                      const isDom =
+                        item.currency === "KRW" ||
+                        /^\d[0-9A-Z]{5}/i.test(item.code) ||
+                        item.market === "KOSPI" ||
+                        item.market === "KOSDAQ";
+                      const itemKey = item.symbol || item.code || String(slotIdx);
+                      const isRemoving = removingStockKey === itemKey;
+                      const shiftInfo = shiftCounts[itemKey];
+                      return (
+                        <div
+                          key={`${itemKey}-${shiftInfo?.gen || 0}`}
+                          style={shiftInfo ? { animationDelay: `${Math.min(shiftInfo.order, 5) * 55}ms` } : undefined}
+                          className={`h-9 w-full min-w-0 overflow-hidden flex items-center justify-between gap-2 px-2.5 rounded-xl bg-slate-50 border border-slate-200 transition-all duration-180 ease-out ${
+                            isRemoving
+                              ? "opacity-0 translate-y-2 scale-[0.98] pointer-events-none"
+                              : isVisible
+                                ? "opacity-100 animate-summary-pop"
+                                : "opacity-55 animate-summary-pop"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => toggleTargetChartVisibility(item.symbol)}
+                              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors cursor-pointer ${
+                                isVisible
+                                  ? "bg-sky-600 border-sky-600 text-white"
+                                  : "bg-white border-slate-300 text-transparent"
+                              }`}
+                              title="차트 표시/숨김"
+                              aria-label={`${formatDisplayName(item.name)} 차트 표시 토글`}
+                            >
+                              <Check size={11} strokeWidth={3} />
+                            </button>
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 leading-none ${
+                                isDom
+                                  ? "bg-blue-50 text-blue-600 border-blue-200/70"
+                                  : "bg-amber-50 text-amber-700 border-amber-200/70"
+                              }`}
+                            >
+                              {isDom ? "국내" : "해외"}
+                            </span>
+                            <span
+                              onMouseEnter={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setHoveredStockTooltip({
+                                  name: formatDisplayName(item.name || item.code),
+                                  code: item.code || item.symbol,
+                                  isDomestic: isDom,
+                                  top: rect.top,
+                                  left: rect.left
+                                });
+                              }}
+                              onMouseLeave={() => setHoveredStockTooltip(null)}
+                              className="text-xs font-extrabold text-slate-800 hover:text-sky-600 transition-colors cursor-default truncate flex-1 min-w-0"
+                            >
+                              {formatDisplayName(item.name)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span
+                              className={`text-[11px] font-mono font-bold ${
+                                isDom ? "text-blue-600" : "text-amber-600"
+                              }`}
+                            >
+                              {item.code || item.symbol}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleAnimatedRemoveStock(slotIdx, itemKey)}
+                              disabled={removingStockKey !== null}
+                              className="p-1 text-slate-300 hover:text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
+                              aria-label={`대상종목 ${slotIdx + 1} 삭제`}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               {/* 분석 기간 */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-500 block">분석 기간</span>
-                <div className="grid grid-cols-5 gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
+              <div className="pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 mb-1.5">
+                  <span>분석 기간</span>
+                </div>
+                <div className="grid grid-cols-5 gap-1 p-0.5 bg-slate-100 rounded-xl">
                   {PERIOD_OPTIONS.map((opt) => {
                     const active = period === opt.id;
                     return (
@@ -908,10 +1145,10 @@ export default function RiskReturnPage() {
                         key={opt.id}
                         type="button"
                         onClick={() => setPeriod(opt.id)}
-                        className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        className={`py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
                           active
-                            ? "bg-sky-600 text-white shadow-xs"
-                            : "text-slate-500 hover:text-slate-800"
+                            ? "bg-sky-600 text-white font-black shadow-xs"
+                            : "text-slate-500 hover:text-slate-900"
                         }`}
                       >
                         {opt.label}
@@ -921,118 +1158,111 @@ export default function RiskReturnPage() {
                 </div>
               </div>
 
-              {/* 조회대상종목 (최대 4개) */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">조회대상종목 (최대 4개)</span>
-                  <span className="text-[11px] font-bold text-sky-600">{targetStocks.length} / 4</span>
-                </div>
-
-                <StockSearchField
-                  placeholder={
-                    targetStocks.length >= 4
-                      ? "최대 4종목 선택 완료"
-                      : "+ 혼합할 종목 검색 후 Enter..."
+              {/* 프로파일 실행하기 버튼 */}
+              <div
+                className="w-full"
+                onMouseEnter={(e) => {
+                  if (targetStocks.length < 2) {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setRunBtnTooltipPos({
+                      top: rect.top,
+                      left: rect.left + rect.width / 2
+                    });
                   }
-                  disabled={targetStocks.length >= 4}
-                  ariaLabel="조회대상종목 검색"
-                  onSelect={handleAddTargetStock}
-                  onEmptySearchAlert={(q) => setErrorMsg(`"${q}" 검색 결과가 없습니다.`)}
-                />
+                }}
+                onMouseLeave={() => setRunBtnTooltipPos(null)}
+              >
+                <button
+                  type="button"
+                  disabled={loading || targetStocks.length < 2}
+                  onClick={handleRunAnalysis}
+                  className={`w-full py-2.5 rounded-xl font-black text-sm transition-all flex items-center justify-center gap-2 ${
+                    targetStocks.length < 2
+                      ? "bg-slate-200 text-slate-400 cursor-pointer shadow-none"
+                      : "bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white shadow-md shadow-sky-500/20 active:scale-[0.99] cursor-pointer disabled:opacity-60"
+                  }`}
+                >
+                  {loading ? (
+                    <>
+                      <RefreshCw size={15} className="animate-spin" />
+                      <span>프로파일 분석 중...</span>
+                    </>
+                  ) : (
+                    <span>🚀 프로파일 실행하기</span>
+                  )}
+                </button>
+              </div>
+            </div>
 
-                {/* 4개 슬롯 표시 */}
-                <div className="space-y-1.5">
-                  {[0, 1, 2, 3].map((slotIdx) => {
-                    const item = targetStocks[slotIdx];
-                    if (!item) {
-                      return (
-                        <div
-                          key={`empty-slot-${slotIdx}`}
-                          className="h-[36px] rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex items-center justify-center gap-1.5 text-xs text-slate-400"
-                        >
-                          <Plus size={13} />
-                          <span>대상종목 {slotIdx + 1} (미지정)</span>
-                        </div>
-                      );
-                    }
-                    const isVisible = !hiddenTargetSymbols.includes(item.symbol);
+            {/* 좌측 중단: 선택 조합 체크박스 카드 */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 flex-1 min-h-0 flex flex-col gap-2.5 animate-card-entrance stagger-1">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100 shrink-0">
+                <h2 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-1.5">
+                  <Sliders size={15} className="text-sky-600" />
+                  선택 조합
+                </h2>
+                {pairLegendItems.length > 1 && (
+                  <span className="text-[11px] font-bold text-slate-400">
+                    {pairLegendItems.filter((p) => !p.stockDisabled && !hiddenPairKeys.includes(p.pairKey)).length} / {pairLegendItems.length}
+                  </span>
+                )}
+              </div>
+
+              {pairLegendItems.length > 1 ? (
+                <div className="flex-1 min-h-0 grid grid-cols-2 grid-rows-3 gap-2">
+                  {pairLegendItems.map((p) => {
+                    const checked = !p.stockDisabled && !hiddenPairKeys.includes(p.pairKey);
                     return (
-                      <div
-                        key={item.symbol}
-                        className={`flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 transition-opacity ${
-                          isVisible ? "opacity-100" : "opacity-55"
+                      <button
+                        key={`side-pair-${p.pairKey}`}
+                        type="button"
+                        disabled={p.stockDisabled}
+                        onClick={() => togglePairChartVisibility(p.pairKey)}
+                        className={`h-full min-w-0 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-bold transition-all ${
+                          p.stockDisabled
+                            ? "bg-slate-50 border-slate-200/70 text-slate-400 opacity-45 cursor-not-allowed"
+                            : checked
+                              ? "bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100 cursor-pointer"
+                              : "bg-white border-slate-200/70 text-slate-400 opacity-65 hover:opacity-95 cursor-pointer"
                         }`}
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => toggleTargetChartVisibility(item.symbol)}
-                            className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors cursor-pointer ${
-                              isVisible
-                                ? "bg-sky-600 border-sky-600 text-white"
-                                : "bg-white border-slate-300 text-transparent"
-                            }`}
-                            title="차트 표시/숨김"
-                            aria-label={`${formatDisplayName(item.name)} 차트 표시 토글`}
-                          >
-                            <Check size={11} strokeWidth={3} />
-                          </button>
-                          <span
-                            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                              TARGET_DOT_COLORS[slotIdx] || "bg-sky-600"
-                            }`}
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-extrabold text-slate-800 truncate">
-                              {slotIdx + 1}. {formatDisplayName(item.name)}
-                            </div>
-                            <div className="text-[10px] font-mono text-slate-400 truncate">
-                              {item.code} · {item.market}
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveTargetStock(slotIdx)}
-                          className="p-1 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
-                          aria-label={`대상종목 ${slotIdx + 1} 삭제`}
+                        <span
+                          className="w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors"
+                          style={{
+                            backgroundColor: checked ? p.color : "#ffffff",
+                            borderColor: checked ? p.color : "#cbd5e1"
+                          }}
                         >
-                          <X size={14} />
-                        </button>
-                      </div>
+                          {checked && <Check size={11} strokeWidth={3} className="text-white" />}
+                        </span>
+                        <span className="flex-1 min-w-0 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-0.5 font-mono text-[11px]">
+                          <span className={`truncate text-center ${p.leftIsDom ? "text-blue-600" : "text-amber-600"}`}>
+                            {p.leftCode}
+                          </span>
+                          <span className="text-slate-400">:</span>
+                          <span className={`truncate text-center ${p.rightIsDom ? "text-blue-600" : "text-amber-600"}`}>
+                            {p.rightCode}
+                          </span>
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
-              </div>
-
-              {errorMsg && (
-                <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
-                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
-                  <span>{errorMsg}</span>
+              ) : (
+                <div className="flex-1 min-h-0 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center text-center p-4 space-y-1.5">
+                  <p className="text-xs font-bold text-slate-700">표시할 조합이 없습니다</p>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    2개 이상의 종목을 추가해 실행하면<br />
+                    조합별 차트 표시를 선택할 수 있습니다.
+                  </p>
                 </div>
               )}
-
-              {/* 백테스트 실행하기 버튼 */}
-              <button
-                type="button"
-                disabled={loading}
-                onClick={handleRunAnalysis}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-black text-sm shadow-md shadow-sky-500/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                {loading ? (
-                  <>
-                    <RefreshCw size={16} className="animate-spin" />
-                    <span>프로파일 분석 중...</span>
-                  </>
-                ) : (
-                  <span>🚀 백테스트 실행하기</span>
-                )}
-              </button>
+            </div>
             </div>
 
-            {/* 좌측 하단: 선택 조합 요약 카드 */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 flex-1 min-h-0 flex flex-col justify-between">
-              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+            {/* 좌측 하단: 선택 조합 요약 카드 (우측 비중별 성과비교와 동일한 295px 높이) */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 lg:h-[295px] lg:min-h-[295px] lg:max-h-[295px] shrink-0 flex flex-col justify-between gap-2.5 animate-card-entrance stagger-2">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 shrink-0">
                 <h2 className="text-sm font-black text-slate-900 truncate pr-2">
                   {selectedMix
                     ? `선택 조합 (${selectedMix.label || `${selectedMix.w1}:${selectedMix.w2}`})`
@@ -1058,9 +1288,12 @@ export default function RiskReturnPage() {
               </div>
 
               {!selectedMix ? (
-                <div className="py-8 text-center text-xs text-slate-400">
-                  조회대상종목을 선택한 뒤<br />
-                  <strong className="text-slate-600">실행하기</strong>를 눌러주세요.
+                <div className="flex-1 min-h-0 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center text-center p-4 space-y-1.5">
+                  <p className="text-xs font-bold text-slate-700">선택된 조합이 없습니다</p>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    조회대상종목을 선택한 뒤<br />
+                    <strong className="text-slate-600">프로파일 실행하기</strong>를 눌러주세요.
+                  </p>
                 </div>
               ) : (
                 <>
@@ -1073,32 +1306,32 @@ export default function RiskReturnPage() {
                         ? `${formatDisplayName(resultData.mixLabels.a)} ${selectedMix.w1}% · ${formatDisplayName(resultData.mixLabels.b)} ${selectedMix.w2}%`
                         : `${formatDisplayName(resultData.mixLabels.a)} 100% (단독)`}
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5 tabular-nums">
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                      <div className="text-[11px] font-bold text-slate-500">연평균 수익률</div>
+                  <div className="grid grid-cols-2 gap-2 tabular-nums">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                      <div className="text-[11px] font-bold text-slate-500 text-left">연평균 수익률</div>
                       <div
-                        className={`text-lg font-black mt-0.5 ${
+                        className={`text-base font-black mt-0.5 text-right ${
                           selectedMix.cagr >= 0 ? "text-rose-600" : "text-blue-600"
                         }`}
                       >
                         {selectedMix.cagr > 0 ? `+${selectedMix.cagr}%` : `${selectedMix.cagr}%`}
                       </div>
                     </div>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                      <div className="text-[11px] font-bold text-slate-500">연환산 변동성</div>
-                      <div className="text-lg font-black text-slate-900 mt-0.5">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                      <div className="text-[11px] font-bold text-slate-500 text-left">연환산 변동성</div>
+                      <div className="text-base font-black text-slate-900 mt-0.5 text-right">
                         {selectedMix.volatility}%
                       </div>
                     </div>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                      <div className="text-[11px] font-bold text-slate-500">샤프 지수</div>
-                      <div className="text-lg font-black text-sky-600 mt-0.5">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                      <div className="text-[11px] font-bold text-slate-500 text-left">샤프 지수</div>
+                      <div className="text-base font-black text-sky-600 mt-0.5 text-right">
                         {selectedMix.sharpe}
                       </div>
                     </div>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                      <div className="text-[11px] font-bold text-slate-500">최대낙폭 (MDD)</div>
-                      <div className="text-lg font-black text-blue-600 mt-0.5">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                      <div className="text-[11px] font-bold text-slate-500 text-left">최대낙폭 (MDD)</div>
+                      <div className="text-base font-black text-blue-600 mt-0.5 text-right">
                         {selectedMix.mdd}%
                       </div>
                     </div>
@@ -1111,54 +1344,105 @@ export default function RiskReturnPage() {
             </div>
           </div>
 
-          {/* ── 우측 컬럼: 상단 산점도 + 하단 비중별 성과비교 (백테스트와 동일한 너비 및 935px 높이) ── */}
-          <div className="lg:col-span-8 xl:col-span-9 flex flex-col gap-5 lg:h-[935px] lg:min-h-[935px] lg:max-h-[935px]">
-            {/* 우측 상단: 리스크 · 리턴 산점도 */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 flex-1 min-h-0 flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base font-black text-slate-900">리스크 · 리턴 산점도</h2>
-                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-500">
-                    {resultData
-                      ? `${resultData.startDate} ~ ${resultData.endDate} · 월간 리밸런싱`
-                      : "월간 리밸런싱 기준"}
-                  </span>
-                </div>
+          {/* ── 우측 컬럼: 조회 전 전체 안내 카드 / 조회 후 상단 산점도 + 하단 비중별 성과비교 (935px 높이) ── */}
+          <div className={`lg:col-span-8 xl:col-span-9 flex flex-col ${!resultData ? "" : "gap-5"} lg:h-[935px] lg:min-h-[935px] lg:max-h-[935px]`}>
+            {!resultData ? (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-8 md:p-12 shadow-xs text-center flex flex-col items-center justify-center flex-1 w-full min-h-[580px] lg:min-h-[935px] lg:h-[935px] animate-card-entrance stagger-1">
+                {loading ? (
+                  <div className="flex flex-col items-center justify-center py-16 animate-fade-in">
+                    <div className="w-16 h-16 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mb-4 shadow-sm animate-pulse">
+                      <RefreshCw size={32} className="animate-spin text-sky-600" />
+                    </div>
+                    <h3 className="text-lg md:text-xl font-black text-slate-900 tracking-tight mb-2">
+                      리스크 · 리턴 프로파일 분석 중...
+                    </h3>
+                    <p className="text-xs md:text-sm text-slate-500 max-w-md leading-relaxed">
+                      과거 주가 시세와 환율 시계열 데이터를 바탕으로 조합별 위험·수익 지표를 계산하고 있습니다.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="w-16 h-16 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mb-4 shadow-2xs">
+                      <BarChart2 size={32} className="stroke-[2.2]" />
+                    </div>
+                    <h3 className="text-lg md:text-xl font-black text-slate-900 tracking-tight mb-2">
+                      종목을 추가하고 리스크 · 리턴 프로파일을 실행해보세요
+                    </h3>
+                    <p className="text-xs md:text-sm text-slate-500 max-w-md leading-relaxed mb-8">
+                      실제 일별 주가 시세와 원/달러 환율 시계열 데이터를 바탕으로 종목 조합(10% 단위)의 연평균 수익률, 변동성, MDD 효율을 한눈에 비교합니다.
+                    </p>
 
-                <div className="flex items-center gap-1 bg-slate-100 border border-slate-200/80 rounded-xl p-1 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setXMode("vol")}
-                    className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                      xMode === "vol" ? "bg-sky-600 text-white shadow-xs" : "text-slate-500"
-                    }`}
-                  >
-                    변동성(σ)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setXMode("mdd")}
-                    className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                      xMode === "mdd" ? "bg-sky-600 text-white shadow-xs" : "text-slate-500"
-                    }`}
-                  >
-                    MDD(%)
-                  </button>
-                </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-2xl text-left">
+                      <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/70 space-y-1.5 opacity-0 animate-feed-lift stagger-1 hover:-translate-y-0.5 hover:border-sky-200/80 transition-all">
+                        <div className="w-6 h-6 rounded-full bg-sky-100 text-sky-700 text-xs font-black flex items-center justify-center">
+                          1
+                        </div>
+                        <h4 className="text-xs font-bold text-slate-800">종목 추가</h4>
+                        <p className="text-[11px] text-slate-500 leading-normal">
+                          좌측 검색창에서 비교할 종목을 최대 4개까지 검색하여 추가하세요.
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/70 space-y-1.5 opacity-0 animate-feed-lift stagger-2 hover:-translate-y-0.5 hover:border-sky-200/80 transition-all">
+                        <div className="w-6 h-6 rounded-full bg-sky-100 text-sky-700 text-xs font-black flex items-center justify-center">
+                          2
+                        </div>
+                        <h4 className="text-xs font-bold text-slate-800">기간 설정</h4>
+                        <p className="text-[11px] text-slate-500 leading-normal">
+                          1년부터 전체 기간까지 원하는 분석 기간을 선택하세요.
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/70 space-y-1.5 opacity-0 animate-feed-lift stagger-3 hover:-translate-y-0.5 hover:border-sky-200/80 transition-all">
+                        <div className="w-6 h-6 rounded-full bg-sky-100 text-sky-700 text-xs font-black flex items-center justify-center">
+                          3
+                        </div>
+                        <h4 className="text-xs font-bold text-slate-800">프로파일 실행</h4>
+                        <p className="text-[11px] text-slate-500 leading-normal">
+                          &apos;🚀 프로파일 실행하기&apos;를 누르면 조합별 산점도와 성과가 출력됩니다.
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
+            ) : (
+              <>
+                {/* 우측 상단: 리스크 · 리턴 산점도 */}
+                <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 pt-4 pb-2.5 flex-1 min-h-0 flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-black text-slate-900">리스크 · 리턴 산점도</h2>
+                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-500">
+                        {`${resultData.startDate} ~ ${resultData.endDate} · 월간 리밸런싱`}
+                      </span>
+                    </div>
 
-              {!resultData ? (
-                <div className="flex-1 min-h-[340px] rounded-xl bg-slate-50/70 border border-dashed border-slate-200 flex flex-col items-center justify-center text-center px-4">
-                  <BarChart2 size={36} className="text-slate-300 mb-2" />
-                  <p className="text-sm font-bold text-slate-500">
-                    리스크 · 리턴 산점도 분석 대기 중
-                  </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    좌측에서 조회대상종목(최대 4개)을 선택하고 실행하기를 눌러주세요.
-                  </p>
-                </div>
-              ) : (
-                <>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-xs font-semibold text-purple-700">
+                        기준선: 수익률 10% · {xMode === "vol" ? "변동성 15%" : "|MDD| 20%"}
+                      </span>
+                      <div className="flex items-center gap-1 bg-slate-100 border border-slate-200/80 rounded-xl p-1 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setXMode("vol")}
+                          className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+                            xMode === "vol" ? "bg-sky-600 text-white shadow-xs" : "text-slate-500"
+                          }`}
+                        >
+                          변동성(σ)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setXMode("mdd")}
+                          className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+                            xMode === "mdd" ? "bg-sky-600 text-white shadow-xs" : "text-slate-500"
+                          }`}
+                        >
+                          MDD(%)
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
                   <RiskReturnScatterChart
                     data={resultData}
                     xMode={xMode}
@@ -1167,99 +1451,43 @@ export default function RiskReturnPage() {
                     hiddenTargetIndices={hiddenTargetIndices}
                     hiddenPairKeys={hiddenPairKeys}
                   />
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1 font-semibold text-purple-700">
-                      기준선: 수익률 10% · {xMode === "vol" ? "변동성 15%" : "|MDD| 20%"}
-                    </span>
-                    {pairLegendItems.length > 1 ? (
-                      <div className="inline-flex flex-wrap items-center gap-1.5">
-                        {pairLegendItems.map((p) => {
-                          const checked = !p.stockDisabled && !hiddenPairKeys.includes(p.pairKey);
-                          return (
-                            <button
-                              key={p.pairKey}
-                              type="button"
-                              disabled={p.stockDisabled}
-                              onClick={() => togglePairChartVisibility(p.pairKey)}
-                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs font-bold transition-all ${
-                                p.stockDisabled
-                                  ? "bg-slate-50 border-slate-200/70 text-slate-400 opacity-45 cursor-not-allowed"
-                                  : checked
-                                    ? "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
-                                    : "bg-white border-slate-200/70 text-slate-400 opacity-65 hover:opacity-90 cursor-pointer"
-                              }`}
-                              title={
-                                p.stockDisabled
-                                  ? "포함된 종목이 체크 해제되어 비활성화됨"
-                                  : "선택 조합 차트 표시/숨김"
-                              }
-                              aria-label={`${p.pairKey} 조합 차트 표시 토글`}
-                            >
-                              <span
-                                className="w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 transition-colors"
-                                style={{
-                                  backgroundColor: checked ? p.color : "#ffffff",
-                                  borderColor: checked ? p.color : "#cbd5e1"
-                                }}
-                              >
-                                {checked && <Check size={10} strokeWidth={3} className="text-white" />}
-                              </span>
-                              <span>{p.pairKey}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 font-semibold">
-                        <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block" />
-                        혼합 비율 (100:0 ~ 0:100)
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 font-semibold">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-                      최대 샤프 지점
+                </div>
+
+                {/* 우측 하단: 비중별 성과 비교 */}
+                <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 lg:h-[295px] lg:min-h-[295px] lg:max-h-[295px] shrink-0 flex flex-col gap-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-black text-slate-900">
+                      비중별 성과 비교 (10% 단위)
+                    </h2>
+                    <span className="text-xs text-slate-400 font-medium truncate max-w-[560px]">
+                      {resultData.mixAssetNames?.length >= 2
+                        ? `${resultData.mixAssetNames.map(formatDisplayName).join(" : ")} (행 클릭 시 산점도 연동)`
+                        : `${formatDisplayName(resultData.mixLabels.a)} 단독 성과`}
                     </span>
                   </div>
-                </>
-              )}
-            </div>
 
-            {/* 우측 하단: 비중별 성과 비교 */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 lg:h-[275px] lg:min-h-[275px] lg:max-h-[275px] shrink-0 flex flex-col gap-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-black text-slate-900">
-                  비중별 성과 비교 (10% 단위)
-                </h2>
-                <span className="text-xs text-slate-400 font-medium truncate max-w-[560px]">
-                  {resultData
-                    ? resultData.mixAssetNames?.length >= 2
-                      ? `${resultData.mixAssetNames.map(formatDisplayName).join(" : ")} (행 클릭 시 산점도 연동)`
-                      : `${formatDisplayName(resultData.mixLabels.a)} 단독 성과`
-                    : "실행 후 10% 단위 조합 성과가 표시됩니다"}
-                </span>
-              </div>
-
-              {!resultData ? (
-                <div className="flex-1 min-h-0 py-10 text-center text-xs text-slate-400 bg-slate-50/70 rounded-xl border border-dashed border-slate-200 flex items-center justify-center">
-                  분석 결과가 없습니다.
-                </div>
-              ) : (
-                <div className="flex-1 min-h-0 overflow-auto">
-                  <table className="w-full text-xs tabular-nums">
+                  <div className="flex-1 min-h-0 overflow-auto">
+                  <table className="w-full table-fixed text-xs tabular-nums">
                     <thead className="text-slate-500 border-b border-slate-200 bg-slate-50/95 sticky top-0 z-10">
                       <tr>
-                        <th className="py-2.5 px-3 text-left font-bold">비중</th>
-                        <th className="py-2.5 px-3 text-right font-bold">연평균 수익률</th>
-                        <th className="py-2.5 px-3 text-right font-bold">연환산 변동성</th>
-                        <th className="py-2.5 px-3 text-right font-bold">샤프 지수</th>
-                        <th className="py-2.5 px-3 text-right font-bold">최대낙폭 (MDD)</th>
-                        <th className="py-2.5 px-3 text-right font-bold">비고</th>
+                        <th className="py-2.5 px-3 text-center font-bold w-[42%]">종목(비중)</th>
+                        <th className="py-2.5 px-2 text-center font-bold w-[15%]">연평균 수익률</th>
+                        <th className="py-2.5 px-2 text-center font-bold w-[15%]">연환산 변동성</th>
+                        <th className="py-2.5 px-2 text-center font-bold w-[15%]">최대낙폭 (MDD)</th>
+                        <th className="py-2.5 px-2 text-center font-bold w-[13%]">비고</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {resultData.mixRows.map((row, idx) => {
                         const active = idx === selectedIdx;
-                        const rowLabel = row.label || `${row.w1}:${row.w2}`;
+                        const indices = row.pairIndices || [];
+                        const isPair = indices.length >= 2;
+                        const leftLabel = isPair
+                          ? analyzedTargetLabels[indices[0]] || formatDisplayName(resultData.mixAssetNames?.[indices[0]] || "")
+                          : analyzedTargetLabels[0] || formatDisplayName(resultData.mixLabels?.a || "");
+                        const rightLabel = isPair
+                          ? analyzedTargetLabels[indices[1]] || formatDisplayName(resultData.mixAssetNames?.[indices[1]] || "")
+                          : "";
                         return (
                           <tr
                             key={`${row.pairKey || "1-2"}-${row.w1}-${row.w2}`}
@@ -1270,22 +1498,32 @@ export default function RiskReturnPage() {
                                 : "hover:bg-slate-50 text-slate-700"
                             }`}
                           >
-                            <td className="py-2.5 px-3 text-left font-mono">
-                              {rowLabel}
+                            <td className="py-2.5 px-3">
+                              {isPair ? (
+                                <div className="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_82px] items-center gap-1.5">
+                                  <span className="truncate text-center">{leftLabel}</span>
+                                  <span className="text-slate-400">:</span>
+                                  <span className="truncate text-center">{rightLabel}</span>
+                                  <span className="font-mono text-center text-slate-500">
+                                    ({row.w1} : {row.w2})
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="text-center truncate">
+                                  {leftLabel} <span className="font-mono text-slate-500">(100)</span>
+                                </div>
+                              )}
                             </td>
                             <td
-                              className={`py-2.5 px-3 text-right font-bold ${
+                              className={`py-2.5 px-2 text-center font-bold ${
                                 row.cagr >= 0 ? "text-rose-600" : "text-blue-600"
                               }`}
                             >
                               {row.cagr > 0 ? `+${row.cagr}%` : `${row.cagr}%`}
                             </td>
-                            <td className="py-2.5 px-3 text-right">{row.volatility}%</td>
-                            <td className="py-2.5 px-3 text-right font-bold text-sky-600">
-                              {row.sharpe}
-                            </td>
-                            <td className="py-2.5 px-3 text-right text-blue-600">{row.mdd}%</td>
-                            <td className="py-2.5 px-3 text-right">
+                            <td className="py-2.5 px-2 text-center">{row.volatility}%</td>
+                            <td className="py-2.5 px-2 text-center text-blue-600">{row.mdd}%</td>
+                            <td className="py-2.5 px-2 text-center">
                               {row.isMaxSharpe ? (
                                 <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
                                   최대 샤프
@@ -1304,10 +1542,110 @@ export default function RiskReturnPage() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </div>
+              </div>
+              </>
+            )}
           </div>
         </div>
+      )}
+
+      {isMounted && isStockTooltipOpen && activeStockTooltip && createPortal(
+        <div
+          className="fixed z-[9999] pointer-events-none -translate-y-full pb-2 transition-[top,left] duration-150 ease-out"
+          style={{ top: activeStockTooltip.top - 6, left: activeStockTooltip.left }}
+        >
+          <div
+            className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 whitespace-nowrap ${
+              isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
+            }`}
+          >
+            <span
+              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                activeStockTooltip.isDomestic
+                  ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
+                  : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
+              }`}
+            >
+              {activeStockTooltip.isDomestic ? "국내" : "해외"}
+            </span>
+            <span className="font-bold text-white tracking-tight">
+              {activeStockTooltip.name}
+            </span>
+            {activeStockTooltip.code && (
+              <span
+                className={`font-mono text-[10px] font-bold border-l border-slate-700/80 pl-2 ${
+                  activeStockTooltip.isDomestic ? "text-blue-300" : "text-amber-300"
+                }`}
+              >
+                {activeStockTooltip.code.toUpperCase()}
+              </span>
+            )}
+            <div className="absolute top-full left-5 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {isMounted && isRunTooltipOpen && activeRunTooltip && createPortal(
+        <div
+          className="fixed z-[9999] pointer-events-none -translate-x-1/2 -translate-y-full pb-2 transition-[top,left] duration-150 ease-out"
+          style={{ top: activeRunTooltip.top - 4, left: activeRunTooltip.left }}
+        >
+          <div
+            className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-1.5 whitespace-nowrap font-bold ${
+              isRunTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
+            }`}
+          >
+            <AlertCircle size={13} className="text-amber-400 shrink-0" />
+            <span>2개 이상 종목을 추가하세요</span>
+            <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {isMounted && alertMounted && createPortal(
+        <div className={`fixed inset-0 z-[99999] flex items-center justify-center p-4 ${alertClosing ? "pointer-events-none" : ""}`}>
+          <div
+            className={`absolute inset-0 bg-slate-900/60 backdrop-blur-sm ${alertClosing ? "animate-fade-out" : "animate-fade-in"}`}
+            onClick={closeAlert}
+          />
+          <div className={`relative bg-white w-full max-w-sm rounded-3xl shadow-2xl p-7 text-center border border-slate-100 ${alertClosing ? "animate-modal-out" : "animate-slide-up"}`}>
+            <div
+              className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-5 ${
+                alertModal.type === "success"
+                  ? "bg-emerald-50 text-emerald-500"
+                  : alertModal.type === "warning"
+                    ? "bg-amber-50 text-amber-500"
+                    : "bg-rose-50 text-rose-500"
+              }`}
+            >
+              {alertModal.type === "success" ? (
+                <Check size={28} strokeWidth={2.5} />
+              ) : alertModal.type === "warning" ? (
+                <AlertCircle size={28} strokeWidth={2.5} />
+              ) : (
+                <X size={28} strokeWidth={2.5} />
+              )}
+            </div>
+            <h3 className="text-lg font-black text-slate-800 mb-3">{alertModal.title}</h3>
+            <div className="text-slate-600 text-xs md:text-sm mb-6 leading-relaxed whitespace-pre-wrap font-medium text-center">
+              {alertModal.message}
+            </div>
+            <button
+              type="button"
+              onClick={closeAlert}
+              className={`w-full py-3.5 rounded-xl font-bold transition-all shadow-md cursor-pointer ${
+                alertModal.type === "success"
+                  ? "bg-emerald-500 text-white hover:bg-emerald-600 shadow-emerald-200"
+                  : "bg-sky-600 text-white hover:bg-sky-700 shadow-sky-200"
+              }`}
+            >
+              확인
+            </button>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );
