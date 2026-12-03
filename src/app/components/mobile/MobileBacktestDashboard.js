@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useAnimatedDataModal } from "@/hooks/useAnimatedModal";
 import {
@@ -223,40 +223,60 @@ export default function MobileBacktestDashboard({
   const [shiftCounts, setShiftCounts] = useState({});
 
   const mobileSearchRef = useRef(null);
-  const touchStartPosRef = useRef({ x: 0, y: 0 });
+  const bodyLockTimerRef = useRef(null);
+  const bodyLockScrollYRef = useRef(0);
+  const isBodyLockedRef = useRef(false);
+  const touchStartYRef = useRef(0);
+
+  const unlockBodyScroll = useCallback(() => {
+    if (bodyLockTimerRef.current) {
+      clearTimeout(bodyLockTimerRef.current);
+      bodyLockTimerRef.current = null;
+    }
+    if (!isBodyLockedRef.current || typeof document === "undefined") return;
+    const savedY = bodyLockScrollYRef.current;
+    document.body.style.position = "";
+    document.body.style.top = "";
+    document.body.style.left = "";
+    document.body.style.right = "";
+    document.body.style.width = "";
+    isBodyLockedRef.current = false;
+    window.scrollTo({ top: savedY, left: window.scrollX || 0, behavior: "instant" });
+  }, []);
+
+  const lockBodyScrollBriefly = useCallback(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    if (!isBodyLockedRef.current) {
+      const currentY = window.scrollY || 0;
+      bodyLockScrollYRef.current = currentY;
+      document.body.style.position = "fixed";
+      document.body.style.top = `-${currentY}px`;
+      document.body.style.left = "0";
+      document.body.style.right = "0";
+      document.body.style.width = "100%";
+      isBodyLockedRef.current = true;
+    }
+    if (bodyLockTimerRef.current) clearTimeout(bodyLockTimerRef.current);
+    bodyLockTimerRef.current = setTimeout(() => {
+      unlockBodyScroll();
+    }, 450);
+  }, [unlockBodyScroll]);
 
   const handleTopInputTouchStart = (e) => {
     const t = e.touches?.[0];
-    if (t) {
-      touchStartPosRef.current = { x: t.clientX, y: t.clientY };
-    }
+    if (t) touchStartYRef.current = t.clientY;
+    lockBodyScrollBriefly();
   };
 
-  const handleTopInputTouchEnd = (e) => {
-    const t = e.changedTouches?.[0];
-    if (t) {
-      const dx = Math.abs(t.clientX - touchStartPosRef.current.x);
-      const dy = Math.abs(t.clientY - touchStartPosRef.current.y);
-      if (dx > 8 || dy > 8) return;
+  const handleTopInputTouchMove = (e) => {
+    const t = e.touches?.[0];
+    if (t && Math.abs(t.clientY - touchStartYRef.current) > 10) {
+      unlockBodyScroll();
     }
-    e.preventDefault();
-    const el = e.currentTarget;
-    const prevEl = document.activeElement;
-    if (prevEl && prevEl !== el) {
-      try {
-        if (typeof prevEl.setSelectionRange === "function") {
-          const len = String(prevEl.value || "").length;
-          prevEl.setSelectionRange(len, len);
-        }
-      } catch {
-        // 일부 입력 타입에서 setSelectionRange 미지원 시 무시
-      }
-      window.getSelection?.()?.removeAllRanges?.();
-    }
-    el.focus({ preventScroll: true });
   };
 
   const handleTopInputFocus = (e) => {
+    lockBodyScrollBriefly();
     const el = e.currentTarget;
     requestAnimationFrame(() => {
       if (document.activeElement === el) {
@@ -290,8 +310,9 @@ export default function MobileBacktestDashboard({
   useEffect(() => {
     return () => {
       if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
+      unlockBodyScroll();
     };
-  }, []);
+  }, [unlockBodyScroll]);
 
   const handleAnimatedRemoveStock = (idx, itemKey) => {
     if (removingStockKey !== null) return;
@@ -738,7 +759,7 @@ export default function MobileBacktestDashboard({
                                 maxLength={3}
                                 value={item.weight}
                                 onTouchStart={handleTopInputTouchStart}
-                                onTouchEnd={handleTopInputTouchEnd}
+                                onTouchMove={handleTopInputTouchMove}
                                 onFocus={handleTopInputFocus}
                                 onBlur={(e) => {
                                   handleTopInputBlur(e);
@@ -799,7 +820,7 @@ export default function MobileBacktestDashboard({
                             : ""
                         }
                         onTouchStart={handleTopInputTouchStart}
-                        onTouchEnd={handleTopInputTouchEnd}
+                        onTouchMove={handleTopInputTouchMove}
                         onFocus={handleTopInputFocus}
                         onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
@@ -831,7 +852,7 @@ export default function MobileBacktestDashboard({
                             : ""
                         }
                         onTouchStart={handleTopInputTouchStart}
-                        onTouchEnd={handleTopInputTouchEnd}
+                        onTouchMove={handleTopInputTouchMove}
                         onFocus={handleTopInputFocus}
                         onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
