@@ -241,12 +241,39 @@ export default function MobileBacktestDashboard({
     }
     e.preventDefault();
     const el = e.currentTarget;
+    const prevEl = document.activeElement;
+    if (prevEl && prevEl !== el) {
+      try {
+        if (typeof prevEl.setSelectionRange === "function") {
+          const len = String(prevEl.value || "").length;
+          prevEl.setSelectionRange(len, len);
+        }
+      } catch {
+        // 일부 입력 타입에서 setSelectionRange 미지원 시 무시
+      }
+      window.getSelection?.()?.removeAllRanges?.();
+    }
     el.focus({ preventScroll: true });
-    el.select?.();
   };
 
   const handleTopInputFocus = (e) => {
-    e.currentTarget.select?.();
+    const el = e.currentTarget;
+    requestAnimationFrame(() => {
+      if (document.activeElement === el) {
+        el.select?.();
+      }
+    });
+  };
+
+  const handleTopInputBlur = (e) => {
+    try {
+      if (typeof e.currentTarget.setSelectionRange === "function") {
+        const len = String(e.currentTarget.value || "").length;
+        e.currentTarget.setSelectionRange(len, len);
+      }
+    } catch {
+      // 무시
+    }
   };
 
   const handleAmountKeyDown = (e) => {
@@ -705,17 +732,23 @@ export default function MobileBacktestDashboard({
                                 {item.code}
                               </span>
                               <input
-                                type="number"
+                                type="text"
                                 inputMode="numeric"
                                 enterKeyHint="done"
-                                min={0}
-                                max={100}
+                                maxLength={3}
                                 value={item.weight}
                                 onTouchStart={handleTopInputTouchStart}
                                 onTouchEnd={handleTopInputTouchEnd}
                                 onFocus={handleTopInputFocus}
+                                onBlur={(e) => {
+                                  handleTopInputBlur(e);
+                                  if (item.weight === "") updateWeight(idx, 0);
+                                }}
                                 onKeyDown={handleAmountKeyDown}
-                                onChange={(e) => updateWeight(idx, e.target.value)}
+                                onChange={(e) => {
+                                  const clean = e.target.value.replace(/[^0-9]/g, "");
+                                  updateWeight(idx, clean);
+                                }}
                                 className={`mobile-compact-input w-[38px] py-0.5 px-1 text-center text-[13px] font-black rounded-lg border-2 tabular-nums focus:outline-hidden [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
                                   isDom
                                     ? "border-blue-400 text-slate-900 focus:border-blue-600"
@@ -768,6 +801,7 @@ export default function MobileBacktestDashboard({
                         onTouchStart={handleTopInputTouchStart}
                         onTouchEnd={handleTopInputTouchEnd}
                         onFocus={handleTopInputFocus}
+                        onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
                         onChange={(e) => {
                           const clean = e.target.value.replace(/[^0-9]/g, "");
@@ -799,6 +833,7 @@ export default function MobileBacktestDashboard({
                         onTouchStart={handleTopInputTouchStart}
                         onTouchEnd={handleTopInputTouchEnd}
                         onFocus={handleTopInputFocus}
+                        onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
                         onChange={(e) => {
                           const clean = e.target.value.replace(/[^0-9]/g, "");

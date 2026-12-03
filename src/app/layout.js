@@ -11,7 +11,7 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  interactiveWidget: "resizes-visual",
+  interactiveWidget: "overlays-content",
 };
 
 export default function RootLayout({ children }) {
