@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useAnimatedDataModal } from "@/hooks/useAnimatedModal";
 import {
@@ -223,60 +223,19 @@ export default function MobileBacktestDashboard({
   const [shiftCounts, setShiftCounts] = useState({});
 
   const mobileSearchRef = useRef(null);
-  const bodyLockTimerRef = useRef(null);
-  const bodyLockScrollYRef = useRef(0);
-  const isBodyLockedRef = useRef(false);
-  const touchStartYRef = useRef(0);
-
-  const unlockBodyScroll = useCallback(() => {
-    if (bodyLockTimerRef.current) {
-      clearTimeout(bodyLockTimerRef.current);
-      bodyLockTimerRef.current = null;
-    }
-    if (!isBodyLockedRef.current || typeof document === "undefined") return;
-    const savedY = bodyLockScrollYRef.current;
-    document.body.style.position = "";
-    document.body.style.top = "";
-    document.body.style.left = "";
-    document.body.style.right = "";
-    document.body.style.width = "";
-    isBodyLockedRef.current = false;
-    window.scrollTo({ top: savedY, left: window.scrollX || 0, behavior: "instant" });
-  }, []);
-
-  const lockBodyScrollBriefly = useCallback(() => {
-    if (typeof window === "undefined" || typeof document === "undefined") return;
-    if (!isBodyLockedRef.current) {
-      const currentY = window.scrollY || 0;
-      bodyLockScrollYRef.current = currentY;
-      document.body.style.position = "fixed";
-      document.body.style.top = `-${currentY}px`;
-      document.body.style.left = "0";
-      document.body.style.right = "0";
-      document.body.style.width = "100%";
-      isBodyLockedRef.current = true;
-    }
-    if (bodyLockTimerRef.current) clearTimeout(bodyLockTimerRef.current);
-    bodyLockTimerRef.current = setTimeout(() => {
-      unlockBodyScroll();
-    }, 450);
-  }, [unlockBodyScroll]);
-
-  const handleTopInputTouchStart = (e) => {
-    const t = e.touches?.[0];
-    if (t) touchStartYRef.current = t.clientY;
-    lockBodyScrollBriefly();
-  };
-
-  const handleTopInputTouchMove = (e) => {
-    const t = e.touches?.[0];
-    if (t && Math.abs(t.clientY - touchStartYRef.current) > 10) {
-      unlockBodyScroll();
-    }
-  };
+  const preKeyboardScrollYRef = useRef(0);
+  const isEditingTopInputRef = useRef(false);
+  const blurRestoreTimerRef = useRef(null);
 
   const handleTopInputFocus = (e) => {
-    lockBodyScrollBriefly();
+    if (blurRestoreTimerRef.current) {
+      clearTimeout(blurRestoreTimerRef.current);
+      blurRestoreTimerRef.current = null;
+    }
+    if (!isEditingTopInputRef.current && typeof window !== "undefined") {
+      preKeyboardScrollYRef.current = window.scrollY || 0;
+      isEditingTopInputRef.current = true;
+    }
     const el = e.currentTarget;
     requestAnimationFrame(() => {
       if (document.activeElement === el) {
@@ -294,6 +253,18 @@ export default function MobileBacktestDashboard({
     } catch {
       // 무시
     }
+
+    if (blurRestoreTimerRef.current) clearTimeout(blurRestoreTimerRef.current);
+    blurRestoreTimerRef.current = setTimeout(() => {
+      const activeTag = document.activeElement?.tagName;
+      if (!["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) {
+        isEditingTopInputRef.current = false;
+        const targetY = preKeyboardScrollYRef.current;
+        if (typeof window !== "undefined" && Math.abs((window.scrollY || 0) - targetY) > 4) {
+          window.scrollTo({ top: targetY, behavior: "smooth" });
+        }
+      }
+    }, 150);
   };
 
   const handleAmountKeyDown = (e) => {
@@ -310,9 +281,9 @@ export default function MobileBacktestDashboard({
   useEffect(() => {
     return () => {
       if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
-      unlockBodyScroll();
+      if (blurRestoreTimerRef.current) clearTimeout(blurRestoreTimerRef.current);
     };
-  }, [unlockBodyScroll]);
+  }, []);
 
   const handleAnimatedRemoveStock = (idx, itemKey) => {
     if (removingStockKey !== null) return;
@@ -758,8 +729,6 @@ export default function MobileBacktestDashboard({
                                 enterKeyHint="done"
                                 maxLength={3}
                                 value={item.weight}
-                                onTouchStart={handleTopInputTouchStart}
-                                onTouchMove={handleTopInputTouchMove}
                                 onFocus={handleTopInputFocus}
                                 onBlur={(e) => {
                                   handleTopInputBlur(e);
@@ -819,8 +788,6 @@ export default function MobileBacktestDashboard({
                             ? Number(initialAmount).toLocaleString("ko-KR")
                             : ""
                         }
-                        onTouchStart={handleTopInputTouchStart}
-                        onTouchMove={handleTopInputTouchMove}
                         onFocus={handleTopInputFocus}
                         onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
@@ -851,8 +818,6 @@ export default function MobileBacktestDashboard({
                             ? Number(monthlyContribution).toLocaleString("ko-KR")
                             : ""
                         }
-                        onTouchStart={handleTopInputTouchStart}
-                        onTouchMove={handleTopInputTouchMove}
                         onFocus={handleTopInputFocus}
                         onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
