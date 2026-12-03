@@ -21,7 +21,7 @@ export async function GET(request) {
   }
 
   const symbol = rawSymbol.trim();
-  const isDomestic = /^\d{6}/.test(symbol) || symbol.endsWith('.KS') || symbol.endsWith('.KQ');
+  const isDomestic = /^\d[0-9A-Z]{5}/i.test(symbol) || symbol.endsWith('.KS') || symbol.endsWith('.KQ');
   const cleanCode = symbol.replace(/\.(KS|KQ)$/i, '').trim();
 
   const standardHeaders = {
@@ -150,7 +150,7 @@ export async function GET(request) {
               return makeResponse(price, `marketstack-key-${i + 1}`, symbol);
             }
           }
-        } catch (err) {
+        } catch {
           continue;
         }
       }

@@ -434,7 +434,7 @@ export default function BacktestPage() {
       return;
     }
 
-    const isDomestic = stock.market === "KOSPI" || stock.market === "KOSDAQ" || /^\d{6}/.test(stock.code);
+    const isDomestic = stock.market === "KOSPI" || stock.market === "KOSDAQ" || /^\d[0-9A-Z]{5}/i.test(stock.code);
     const sym = isDomestic && !stock.code.includes(".") ? `${stock.code}.KS` : (stock.symbol || stock.code);
     const themeColor = isDomestic ? "#3b82f6" : "#f59e0b"; // 국내: 파란색, 해외: 노란색(호박색)
 
@@ -492,7 +492,7 @@ export default function BacktestPage() {
       const weight = isLast ? (100 - allocated) : rawPct;
       allocated += weight;
 
-      const isDomestic = h.currency === "KRW" || /^\d{6}/.test(h.code);
+      const isDomestic = h.currency === "KRW" || /^\d[0-9A-Z]{5}/i.test(h.code);
       const sym = isDomestic && !h.code.includes(".") ? `${h.code}.KS` : h.code;
       const themeColor = isDomestic ? "#3b82f6" : "#f59e0b"; // 국내: 파란색, 해외: 노란색(호박색)
 
@@ -763,7 +763,7 @@ export default function BacktestPage() {
               >
                 {searchResults.map((item, idx) => {
                   const isSelected = selectedSearchIndex === idx;
-                  const isItemDomestic = item.currency === "KRW" || /^\d{6}/.test(item.code) || item.market === "KOSPI" || item.market === "KOSDAQ";
+                  const isItemDomestic = item.currency === "KRW" || /^\d[0-9A-Z]{5}/i.test(item.code) || item.market === "KOSPI" || item.market === "KOSDAQ";
                   return (
                     <button
                       key={`${item.code}-${idx}`}
@@ -831,7 +831,7 @@ export default function BacktestPage() {
               </div>
             ) : (
               portfolio.map((item, idx) => {
-                const isDomestic = item.currency === "KRW" || /^\d{6}/.test(item.code) || item.market === "KOSPI" || item.market === "KOSDAQ";
+                const isDomestic = item.currency === "KRW" || /^\d[0-9A-Z]{5}/i.test(item.code) || item.market === "KOSPI" || item.market === "KOSDAQ";
                 const themeColor = isDomestic ? "#3b82f6" : "#f59e0b"; // 국내: 파란색(#3b82f6), 해외: 노란/호박색(#f59e0b)
                 const weightVal = Math.max(0, Math.min(100, Number(item.weight) || 0));
                 const isInsufficient = insufficientStocks.some(sym => sym === item.symbol || sym === item.code || (item.code && sym.startsWith(item.code)));
@@ -1061,7 +1061,7 @@ export default function BacktestPage() {
                 );
                 const code = summary.limitingCode || matched?.code || matched?.symbol || "";
                 const isDomestic = summary.limitingIsDomestic ?? Boolean(
-                  matched && (matched.currency === "KRW" || /^\d{6}/.test(code) || matched.market === "KOSPI" || matched.market === "KOSDAQ")
+                  matched && (matched.currency === "KRW" || /^\d[0-9A-Z]{5}/i.test(code) || matched.market === "KOSPI" || matched.market === "KOSDAQ")
                 );
                 const stockText = isDomestic || !code || code === summary.limitingSymbol
                   ? summary.limitingSymbol

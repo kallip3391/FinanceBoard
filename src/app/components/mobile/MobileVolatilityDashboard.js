@@ -248,41 +248,6 @@ export default function MobileVolatilityDashboard({
     };
   }, [setIsSearchOpen, setSelectedSearchIndex, closeBandTooltip]);
 
-  // 모바일(<768px)에서 변동성 분석 화면 바깥 상하 스크롤 및 바운스 잠금
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const html = document.documentElement;
-    const body = document.body;
-    const prevHtmlOverflowY = html.style.overflowY;
-    const prevBodyOverflowY = body.style.overflowY;
-    const prevHtmlOverscrollY = html.style.overscrollBehaviorY;
-    const prevBodyOverscrollY = body.style.overscrollBehaviorY;
-
-    const applyLock = () => {
-      if (window.innerWidth < 768) {
-        html.style.overflowY = "hidden";
-        body.style.overflowY = "hidden";
-        html.style.overscrollBehaviorY = "none";
-        body.style.overscrollBehaviorY = "none";
-      } else {
-        html.style.overflowY = prevHtmlOverflowY;
-        body.style.overflowY = prevBodyOverflowY;
-        html.style.overscrollBehaviorY = prevHtmlOverscrollY;
-        body.style.overscrollBehaviorY = prevBodyOverscrollY;
-      }
-    };
-
-    applyLock();
-    window.addEventListener("resize", applyLock);
-    return () => {
-      window.removeEventListener("resize", applyLock);
-      html.style.overflowY = prevHtmlOverflowY;
-      body.style.overflowY = prevBodyOverflowY;
-      html.style.overscrollBehaviorY = prevHtmlOverscrollY;
-      body.style.overscrollBehaviorY = prevBodyOverscrollY;
-    };
-  }, []);
-
   const handleSelectFromDropdown = (item) => {
     selectStockFromSearch(item);
     setActiveSlide(0);
@@ -381,7 +346,7 @@ export default function MobileVolatilityDashboard({
   };
 
   return (
-    <div style={{ maxWidth: "100vw", overflowX: "hidden" }} className="flex flex-col gap-0 bg-slate-50 overscroll-none">
+    <div style={{ maxWidth: "100vw", overflowX: "hidden" }} className="flex flex-col gap-0 bg-slate-50">
       <div className="flex flex-col gap-3 px-3 pt-3 pb-1" style={{ maxWidth: "100%" }}>
         {/* ── 상단 헤더 카드 & 백테스트/표준편차 이동 바 ── */}
         <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-slate-100 shadow-sm opacity-0 animate-feed-lift stagger-1">
@@ -489,7 +454,7 @@ export default function MobileVolatilityDashboard({
                       const isSelected = selectedSearchIndex === idx;
                       const isItemDomestic =
                         item.currency === "KRW" ||
-                        /^\d{6}/.test(item.code) ||
+                        /^\d[0-9A-Z]{5}/i.test(item.code) ||
                         item.market === "KOSPI" ||
                         item.market === "KOSDAQ";
                       return (

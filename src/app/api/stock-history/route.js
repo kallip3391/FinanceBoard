@@ -17,7 +17,7 @@ export async function GET(request) {
   }
 
   const symbol = rawSymbol.trim();
-  const isDomestic = /^\d{6}/.test(symbol) || symbol.endsWith('.KS') || symbol.endsWith('.KQ');
+  const isDomestic = /^\d[0-9A-Z]{5}/i.test(symbol) || symbol.endsWith('.KS') || symbol.endsWith('.KQ');
   const cleanCode = symbol.replace(/\.(KS|KQ)$/i, '').trim();
 
   // period -> yahoo range 매핑
@@ -175,7 +175,10 @@ export async function GET(request) {
           if (history.length === 0) return null;
 
           const currentPrice = meta.regularMarketPrice || history[history.length - 1].close;
-          const previousClose = meta.chartPreviousClose || meta.previousClose || (history.length > 1 ? history[history.length - 2].close : currentPrice);
+          // Yahoo의 meta.chartPreviousClose는 전일 종가가 아니라 조회 시작일(예: 3년 전) 종가이므로 사용하지 않음
+          const previousClose = history.length > 1
+            ? history[history.length - 2].close
+            : (meta.previousClose || currentPrice);
 
           return {
             symbol: sym,

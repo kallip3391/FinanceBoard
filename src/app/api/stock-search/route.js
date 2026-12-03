@@ -28,7 +28,7 @@ export async function GET(request) {
   const SERVICE_KEY = process.env.PUBLIC_DATA_SERVICE_KEY;
 
   const hasKorean = /[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(q);
-  const is6Digits = /^\d{6}$/.test(q);
+  const is6Digits = /^\d[0-9A-Z]{5}$/i.test(q);
 
   // ══════════════════════════════════════════════════════════
   // A. [국내 종목 1순위: 초고속 0.07초] 다음 증권 국내 검색 API

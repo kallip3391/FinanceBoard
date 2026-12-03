@@ -34,7 +34,7 @@ const isDomesticItem = (item) =>
   item.currency === "KRW" ||
   item.market === "KOSPI" ||
   item.market === "KOSDAQ" ||
-  /^\d{6}/.test(item.code || item.symbol || "");
+  /^\d[0-9A-Z]{5}/i.test(item.code || item.symbol || "");
 
 const normalizeStockItem = (item) => {
   const isDom = isDomesticItem(item);

@@ -350,7 +350,7 @@ export default function VolatilityPage() {
 
   // 종목 선택 헬퍼
   const selectStockFromSearch = (item) => {
-    const isItemDomestic = item.currency === "KRW" || /^\d{6}/.test(item.code) || item.market === "KOSPI" || item.market === "KOSDAQ";
+    const isItemDomestic = item.currency === "KRW" || /^\d[0-9A-Z]{5}/i.test(item.code) || item.market === "KOSPI" || item.market === "KOSDAQ";
     setSelectedStock({
       symbol: item.symbol || item.code,
       name: `${item.symbol || item.code} (${item.name})`,
@@ -806,7 +806,7 @@ export default function VolatilityPage() {
           "from-amber-500 to-orange-400"
         ];
         const sym = h.code || h.symbol;
-        const isKRW = h.currency === "KRW" || /^\d{6}/.test(sym) || h.market === "KOSPI" || h.market === "KOSDAQ";
+        const isKRW = h.currency === "KRW" || /^\d[0-9A-Z]{5}/i.test(sym) || h.market === "KOSPI" || h.market === "KOSDAQ";
         return {
           symbol: sym,
           name: h.name || h.code,
@@ -889,7 +889,7 @@ export default function VolatilityPage() {
       {/* 2. 상단 통합 바 + 조회 전/후 영역 (조회 전 935px 높이 통일) */}
       {/* ────────────────────────────────────────────────────────── */}
       {user && (
-      <div className={!selectedStock || isLoading ? "lg:h-[935px] lg:min-h-[935px] lg:max-h-[935px] flex flex-col gap-6" : "space-y-6"}>
+      <div className={!selectedStock || isLoading || !stats ? "lg:h-[935px] lg:min-h-[935px] lg:max-h-[935px] flex flex-col gap-6" : "space-y-6"}>
       <div className="relative z-30 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 md:p-6 animate-card-entrance stagger-1 shrink-0">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-4">
           <div>
@@ -1009,7 +1009,7 @@ export default function VolatilityPage() {
                 >
                   {searchResults.map((item, idx) => {
                     const isSelected = selectedSearchIndex === idx;
-                    const isItemDomestic = item.currency === "KRW" || /^\d{6}/.test(item.code) || item.market === "KOSPI" || item.market === "KOSDAQ";
+                    const isItemDomestic = item.currency === "KRW" || /^\d[0-9A-Z]{5}/i.test(item.code) || item.market === "KOSPI" || item.market === "KOSDAQ";
                     return (
                       <button
                         key={`${item.code}-${idx}`}

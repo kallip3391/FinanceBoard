@@ -158,8 +158,7 @@ export async function POST(request) {
       initialAmount = 10000000,
       monthlyContribution = 500000,
       period = '5y',
-      rebalancing = 'quarterly',
-      benchmarks = ['SPY', 'QQQ']
+      rebalancing = 'quarterly'
     } = body;
 
     if (!Array.isArray(portfolio) || portfolio.length === 0) {
@@ -179,7 +178,7 @@ export async function POST(request) {
 
     await Promise.all(
       allSymbols.map(async (sym) => {
-        const isDomestic = /^\d{6}/.test(sym) || sym.endsWith('.KS') || sym.endsWith('.KQ');
+        const isDomestic = /^\d[0-9A-Z]{5}/i.test(sym) || sym.endsWith('.KS') || sym.endsWith('.KQ');
         let hist = null;
 
         if (isDomestic) {
@@ -278,7 +277,7 @@ export async function POST(request) {
       }
       const limitingCode = lItem ? (lItem.code || lItem.symbol || '') : '';
       const limitingIsDomestic = lItem
-        ? (lItem.currency === 'KRW' || /^\d{6}/.test(limitingCode) || lItem.market === 'KOSPI' || lItem.market === 'KOSDAQ')
+        ? (lItem.currency === 'KRW' || /^\d[0-9A-Z]{5}/i.test(limitingCode) || lItem.market === 'KOSPI' || lItem.market === 'KOSDAQ')
         : false;
       return {
         candidateDates: Array.from(dSet).sort(),

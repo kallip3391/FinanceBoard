@@ -92,7 +92,7 @@ async function fetchNaverDomesticHistory(code, count = 2800) {
 
 async function fetchStockHistoryMap(stock, range, period) {
   const sym = stock.symbol;
-  const isDomestic = /^\d{6}/.test(sym) || sym.endsWith('.KS') || sym.endsWith('.KQ');
+  const isDomestic = /^\d[0-9A-Z]{5}/i.test(sym) || sym.endsWith('.KS') || sym.endsWith('.KQ');
   if (!isDomestic) {
     return fetchYahooHistory(sym, range);
   }
@@ -152,7 +152,7 @@ function getPriceOnOrBefore(lookup, targetDate, fallback = null) {
 function isUsdStock(stock) {
   const sym = stock.symbol || '';
   if (stock.currency === 'KRW') return false;
-  if (/^\d{6}/.test(sym) || sym.endsWith('.KS') || sym.endsWith('.KQ')) return false;
+  if (/^\d[0-9A-Z]{5}/i.test(sym) || sym.endsWith('.KS') || sym.endsWith('.KQ')) return false;
   return true;
 }
 

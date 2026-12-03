@@ -234,41 +234,6 @@ export default function MobileBacktestDashboard({
     };
   }, []);
 
-  // 모바일(<768px)에서 백테스트 화면 바깥 상하 스크롤 및 바운스 잠금
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const html = document.documentElement;
-    const body = document.body;
-    const prevHtmlOverflowY = html.style.overflowY;
-    const prevBodyOverflowY = body.style.overflowY;
-    const prevHtmlOverscrollY = html.style.overscrollBehaviorY;
-    const prevBodyOverscrollY = body.style.overscrollBehaviorY;
-
-    const applyLock = () => {
-      if (window.innerWidth < 768) {
-        html.style.overflowY = "hidden";
-        body.style.overflowY = "hidden";
-        html.style.overscrollBehaviorY = "none";
-        body.style.overscrollBehaviorY = "none";
-      } else {
-        html.style.overflowY = prevHtmlOverflowY;
-        body.style.overflowY = prevBodyOverflowY;
-        html.style.overscrollBehaviorY = prevHtmlOverscrollY;
-        body.style.overscrollBehaviorY = prevBodyOverscrollY;
-      }
-    };
-
-    applyLock();
-    window.addEventListener("resize", applyLock);
-    return () => {
-      window.removeEventListener("resize", applyLock);
-      html.style.overflowY = prevHtmlOverflowY;
-      body.style.overflowY = prevBodyOverflowY;
-      html.style.overscrollBehaviorY = prevHtmlOverscrollY;
-      body.style.overscrollBehaviorY = prevBodyOverscrollY;
-    };
-  }, []);
-
   const handleAnimatedRemoveStock = (idx, itemKey) => {
     if (removingStockKey !== null) return;
     setRemovingStockKey(itemKey);
@@ -427,7 +392,7 @@ export default function MobileBacktestDashboard({
   } = useAnimatedDataModal(weightWarningData, 200);
 
   return (
-    <div style={{ maxWidth: "100vw", overflowX: "hidden" }} className="flex flex-col gap-0 bg-slate-50 overscroll-none">
+    <div style={{ maxWidth: "100vw", overflowX: "hidden" }} className="flex flex-col gap-0 bg-slate-50">
       <div className="flex flex-col gap-3 px-3 pt-3 pb-1" style={{ maxWidth: "100%" }}>
         {/* 비로그인 안내 */}
         {!user && (
@@ -588,7 +553,7 @@ export default function MobileBacktestDashboard({
                           item.currency === "KRW" ||
                           item.market === "KOSPI" ||
                           item.market === "KOSDAQ" ||
-                          /^\d{6}/.test(item.code);
+                          /^\d[0-9A-Z]{5}/i.test(item.code);
                         return (
                           <button
                             key={`${item.code}-${idx}`}
