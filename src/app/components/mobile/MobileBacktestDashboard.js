@@ -1581,7 +1581,25 @@ export default function MobileBacktestDashboard({
                               maxBarSize={28}
                             >
                               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                              <XAxis dataKey="year" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={{ stroke: "#e2e8f0" }} tickLine={false} />
+                              <CartesianGrid
+                                strokeDasharray="3 3"
+                                stroke="#cbd5e1"
+                                horizontal={false}
+                                vertical={true}
+                                verticalCoordinatesGenerator={({ offset }) => {
+                                  const n = annualReturns.length;
+                                  if (n <= 1 || !offset?.width) return [];
+                                  const step = offset.width / n;
+                                  return Array.from({ length: n - 1 }, (_, i) => offset.left + step * (i + 1));
+                                }}
+                              />
+                              <XAxis
+                                dataKey="year"
+                                interval={annualReturns.length > 6 ? 1 : 0}
+                                tick={{ fontSize: 10, fill: "#64748b" }}
+                                axisLine={{ stroke: "#e2e8f0" }}
+                                tickLine={false}
+                              />
                               <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} tickFormatter={(v) => `${v}%`} axisLine={false} tickLine={false} />
                               <Tooltip
                                 cursor={{ fill: "#f1f5f9", radius: 4 }}
