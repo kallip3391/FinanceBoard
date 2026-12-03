@@ -226,12 +226,21 @@ export default function MobileBacktestDashboard({
   const preKeyboardScrollYRef = useRef(0);
   const isEditingTopInputRef = useRef(false);
   const blurRestoreTimerRef = useRef(null);
+  const viewportCloseHandlerRef = useRef(null);
 
-  const handleTopInputFocus = (e) => {
+  const clearPendingRestore = () => {
     if (blurRestoreTimerRef.current) {
       clearTimeout(blurRestoreTimerRef.current);
       blurRestoreTimerRef.current = null;
     }
+    if (viewportCloseHandlerRef.current && typeof window !== "undefined" && window.visualViewport) {
+      window.visualViewport.removeEventListener("resize", viewportCloseHandlerRef.current);
+      viewportCloseHandlerRef.current = null;
+    }
+  };
+
+  const handleTopInputFocus = (e) => {
+    clearPendingRestore();
     if (!isEditingTopInputRef.current && typeof window !== "undefined") {
       preKeyboardScrollYRef.current = window.scrollY || 0;
       isEditingTopInputRef.current = true;
@@ -254,8 +263,10 @@ export default function MobileBacktestDashboard({
       // 무시
     }
 
-    if (blurRestoreTimerRef.current) clearTimeout(blurRestoreTimerRef.current);
-    blurRestoreTimerRef.current = setTimeout(() => {
+    clearPendingRestore();
+
+    const runSingleRestore = () => {
+      clearPendingRestore();
       const activeTag = document.activeElement?.tagName;
       if (!["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) {
         isEditingTopInputRef.current = false;
@@ -264,7 +275,22 @@ export default function MobileBacktestDashboard({
           window.scrollTo({ top: targetY, behavior: "smooth" });
         }
       }
-    }, 150);
+    };
+
+    const onViewportClose = () => {
+      if (
+        window.visualViewport &&
+        Math.abs(window.visualViewport.height - window.innerHeight) < 40
+      ) {
+        requestAnimationFrame(runSingleRestore);
+      }
+    };
+
+    if (typeof window !== "undefined" && window.visualViewport) {
+      viewportCloseHandlerRef.current = onViewportClose;
+      window.visualViewport.addEventListener("resize", onViewportClose);
+    }
+    blurRestoreTimerRef.current = setTimeout(runSingleRestore, 240);
   };
 
   const handleAmountKeyDown = (e) => {
@@ -281,7 +307,7 @@ export default function MobileBacktestDashboard({
   useEffect(() => {
     return () => {
       if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
-      if (blurRestoreTimerRef.current) clearTimeout(blurRestoreTimerRef.current);
+      clearPendingRestore();
     };
   }, []);
 
@@ -727,6 +753,7 @@ export default function MobileBacktestDashboard({
                                 type="text"
                                 inputMode="numeric"
                                 enterKeyHint="done"
+                                data-keyboard-restore="self"
                                 maxLength={3}
                                 value={item.weight}
                                 onFocus={handleTopInputFocus}
@@ -783,6 +810,7 @@ export default function MobileBacktestDashboard({
                         type="text"
                         inputMode="numeric"
                         enterKeyHint="done"
+                        data-keyboard-restore="self"
                         value={
                           initialAmount !== "" && initialAmount !== undefined
                             ? Number(initialAmount).toLocaleString("ko-KR")
@@ -813,6 +841,7 @@ export default function MobileBacktestDashboard({
                         type="text"
                         inputMode="numeric"
                         enterKeyHint="done"
+                        data-keyboard-restore="self"
                         value={
                           monthlyContribution !== "" && monthlyContribution !== undefined
                             ? Number(monthlyContribution).toLocaleString("ko-KR")

@@ -50,6 +50,7 @@ function LayoutShell({ children }) {
   useEffect(() => {
     const handleFocusOut = (e) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) {
+        if (e.target?.dataset?.keyboardRestore === 'self') return;
         setTimeout(() => {
           const hasOpenModal = document.querySelector('.fixed.inset-0');
           // 모달이 열려 있는 상태에서는 window 스크롤(0,0)을 호출하지 않아 상단바/배경 화면 밀림 방지
