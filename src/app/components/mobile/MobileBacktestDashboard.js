@@ -235,6 +235,7 @@ export default function MobileBacktestDashboard({
     }
     if (viewportCloseHandlerRef.current && typeof window !== "undefined" && window.visualViewport) {
       window.visualViewport.removeEventListener("resize", viewportCloseHandlerRef.current);
+      window.visualViewport.removeEventListener("scroll", viewportCloseHandlerRef.current);
       viewportCloseHandlerRef.current = null;
     }
   };
@@ -265,8 +266,8 @@ export default function MobileBacktestDashboard({
 
     clearPendingRestore();
 
-    blurRestoreTimerRef.current = setTimeout(() => {
-      blurRestoreTimerRef.current = null;
+    const runRestore = () => {
+      clearPendingRestore();
       const activeTag = document.activeElement?.tagName;
       if (!["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) {
         isEditingTopInputRef.current = false;
@@ -275,7 +276,24 @@ export default function MobileBacktestDashboard({
           window.scrollTo({ top: targetY, left: window.scrollX || 0, behavior: "instant" });
         }
       }
-    }, 30);
+    };
+
+    const onViewportClose = () => {
+      if (
+        window.visualViewport &&
+        Math.abs(window.visualViewport.height - window.innerHeight) < 40 &&
+        (window.visualViewport.offsetTop || 0) < 2
+      ) {
+        runRestore();
+      }
+    };
+
+    if (typeof window !== "undefined" && window.visualViewport) {
+      viewportCloseHandlerRef.current = onViewportClose;
+      window.visualViewport.addEventListener("resize", onViewportClose);
+      window.visualViewport.addEventListener("scroll", onViewportClose);
+    }
+    blurRestoreTimerRef.current = setTimeout(runRestore, 300);
   };
 
   const handleAmountKeyDown = (e) => {
