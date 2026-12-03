@@ -6,7 +6,6 @@ import {
   Search,
   RefreshCw,
   X,
-  Star,
   Plus,
   Check,
   AlertCircle,
@@ -23,11 +22,20 @@ const PERIOD_OPTIONS = [
   { id: "max", label: "전체" }
 ];
 
-const BENCHMARK_OPTIONS = [
-  { id: "SPY", label: "S&P500", color: "#0ea5e9" },
-  { id: "QQQ", label: "나스닥100", color: "#8b5cf6" },
-  { id: "TLT", label: "채권(TLT)", color: "#10b981" },
-  { id: "GLD", label: "금(GLD)", color: "#f59e0b" }
+const TARGET_DOT_COLORS = [
+  "bg-sky-600",
+  "bg-emerald-500",
+  "bg-amber-500",
+  "bg-rose-500"
+];
+
+const PAIR_COLOR_PALETTE = [
+  "#0284c7",
+  "#10b981",
+  "#f59e0b",
+  "#8b5cf6",
+  "#ec4899",
+  "#06b6d4"
 ];
 
 const isDomesticItem = (item) =>
@@ -282,16 +290,55 @@ function StockSearchField({
 }
 
 /**
+ * 점 배열을 부드러운 Catmull-Rom 큐빅 베지어 SVG path로 변환
+ */
+function buildSmoothSvgPath(points) {
+  if (!points || points.length === 0) return "";
+  if (points.length === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  if (points.length === 2) {
+    return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)} ${points[1].y.toFixed(1)}`;
+  }
+
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i === 0 ? i : i - 1];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+/**
  * 우측 상단 4사분면 리스크 · 리턴 산점도 SVG 컴포넌트
  */
 function RiskReturnScatterChart({
   data,
-  visibleBenchmarks,
   xMode,
   selectedIdx,
-  onSelectIdx
+  onSelectIdx,
+  hiddenTargetIndices = new Set(),
+  hiddenPairKeys = []
 }) {
   const [hoveredDot, setHoveredDot] = useState(null);
+
+  const visibleIndexedRows = useMemo(() => {
+    if (!data?.mixRows) return [];
+    return data.mixRows
+      .map((row, origIdx) => ({ row, origIdx }))
+      .filter(
+        ({ row }) =>
+          !(row.pairIndices || []).some((i) => hiddenTargetIndices.has(i)) &&
+          !hiddenPairKeys.includes(row.pairKey || "1-2")
+      );
+  }, [data, hiddenTargetIndices, hiddenPairKeys]);
 
   const chartGeometry = useMemo(() => {
     if (!data) return null;
@@ -312,11 +359,11 @@ function RiskReturnScatterChart({
     const yMax = Math.max(yMin + 2, Math.ceil(rawMaxY) + 1);
 
     const W = 960;
-    const H = 420;
+    const H = 475;
     const padL = 54;
     const padR = 20;
-    const padT = 20;
-    const padB = 44;
+    const padT = 14;
+    const padB = 36;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -344,60 +391,176 @@ function RiskReturnScatterChart({
 
   if (!data || !chartGeometry) return null;
 
-  const { W, H, padL, padT, plotW, plotH, xMin, xMax, yMin, yMax, px, py, xTicks, yTicks, getXVal } = chartGeometry;
-  const isInBounds = (xVal, yVal) => xVal >= xMin && xVal <= xMax && yVal >= yMin && yVal <= yMax;
+  const { W, H, padL, padT, plotW, plotH, px, py, xTicks, yTicks, getXVal } = chartGeometry;
   // 4사분면 절대 고정 기준선 (수익률 10% · 변동성 15% / MDD 20%)
   const originXVal = xMode === "vol" ? 15 : 20;
   const originYVal = 10;
   const baseX = Math.min(padL + plotW, Math.max(padL, px(originXVal)));
   const baseY = Math.min(padT + plotH, Math.max(padT, py(originYVal)));
 
-  const mixPath = data.mixRows
-    .map((r, i) => `${i === 0 ? "M" : "L"} ${px(getXVal(r)).toFixed(1)} ${py(r.cagr).toFixed(1)}`)
-    .join(" ");
+  const allPairKeys = [];
+  const allPairKeySet = new Set();
+  data.mixRows.forEach((row) => {
+    const key = row.pairKey || "1-2";
+    if (!allPairKeySet.has(key)) {
+      allPairKeySet.add(key);
+      allPairKeys.push(key);
+    }
+  });
+  const pairColorByKey = Object.fromEntries(
+    allPairKeys.map((key, idx) => [
+      key,
+      PAIR_COLOR_PALETTE[idx % PAIR_COLOR_PALETTE.length]
+    ])
+  );
+  const isMultiPair = allPairKeys.length > 1;
 
-  const benchColorMap = Object.fromEntries(BENCHMARK_OPTIONS.map((b) => [b.id, b.color]));
+  const pairGroups = [];
+  const pairMap = new Map();
+  visibleIndexedRows.forEach(({ row }) => {
+    const key = row.pairKey || "1-2";
+    if (!pairMap.has(key)) {
+      const group = {
+        pairKey: key,
+        pairLabel: row.pairLabel || key,
+        color: pairColorByKey[key] || "#0284c7",
+        points: []
+      };
+      pairMap.set(key, group);
+      pairGroups.push(group);
+    }
+    pairMap.get(key).points.push({ x: px(getXVal(row)), y: py(row.cagr) });
+  });
+  const pairCurves = pairGroups.map((g) => ({
+    ...g,
+    path: buildSmoothSvgPath(g.points)
+  }));
+
+  const seenSingleAssets = new Set();
+  const singleAssetPillOrigIndices = new Set();
+  if (isMultiPair) {
+    visibleIndexedRows.forEach(({ row, origIdx }) => {
+      const idx100 = row.weights?.findIndex((w) => w === 100) ?? -1;
+      if (idx100 >= 0 && !seenSingleAssets.has(idx100)) {
+        seenSingleAssets.add(idx100);
+        singleAssetPillOrigIndices.add(origIdx);
+      }
+    });
+  }
+
+  const isSelectedVisible = visibleIndexedRows.some((item) => item.origIdx === selectedIdx);
+  const activeRow = isSelectedVisible ? data.mixRows[selectedIdx] : null;
+  const activeX = activeRow ? px(getXVal(activeRow)) : null;
+  const activeY = activeRow ? py(activeRow.cagr) : null;
 
   return (
     <div className="relative w-full flex-1 min-h-0 flex items-center justify-center">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full max-h-full block select-none" preserveAspectRatio="xMidYMid meet" role="img" aria-label="리스크 리턴 산점도">
-        {/* 기준종목 중심 4사분면 영역 */}
-        <rect x={padL} y={padT} width={Math.max(0, baseX - padL)} height={Math.max(0, baseY - padT)} fill="#10b981" fillOpacity="0.06" />
-        <rect x={baseX} y={padT} width={Math.max(0, padL + plotW - baseX)} height={Math.max(0, baseY - padT)} fill="#0284c7" fillOpacity="0.05" />
-        <rect x={padL} y={baseY} width={Math.max(0, baseX - padL)} height={Math.max(0, padT + plotH - baseY)} fill="#64748b" fillOpacity="0.05" />
-        <rect x={baseX} y={baseY} width={Math.max(0, padL + plotW - baseX)} height={Math.max(0, padT + plotH - baseY)} fill="#f43f5e" fillOpacity="0.06" />
+        <defs>
+          <clipPath id="rrPlotClip">
+            <rect x={padL} y={padT} width={plotW} height={plotH} rx="12" ry="12" />
+          </clipPath>
+          <linearGradient id="rrCurveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#0ea5e9" />
+            <stop offset="50%" stopColor="#0284c7" />
+            <stop offset="100%" stopColor="#10b981" />
+          </linearGradient>
+          <filter id="rrDotShadow" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#0f172a" floodOpacity="0.16" />
+          </filter>
+          <filter id="rrCurveGlow" x="-15%" y="-15%" width="130%" height="130%">
+            <feDropShadow dx="0" dy="3" stdDeviation="3" floodColor="#0284c7" floodOpacity="0.22" />
+          </filter>
+        </defs>
 
-        {/* 사분면 라벨 */}
-        <text x={padL + 10} y={padT + 18} fontSize="12" fontWeight="700" fill="#059669" opacity="0.88">고수익 · 저위험</text>
-        <text x={padL + plotW - 10} y={padT + 18} textAnchor="end" fontSize="12" fontWeight="700" fill="#0284c7" opacity="0.88">고수익 · 고위험</text>
-        <text x={padL + 10} y={padT + plotH - 10} fontSize="12" fontWeight="700" fill="#64748b" opacity="0.85">저수익 · 저위험</text>
-        <text x={padL + plotW - 10} y={padT + plotH - 10} textAnchor="end" fontSize="12" fontWeight="700" fill="#e11d48" opacity="0.85">저수익 · 고위험</text>
+        {/* 플롯 배경 카드 & 4사분면 은은한 틴트 */}
+        <g clipPath="url(#rrPlotClip)">
+          <rect x={padL} y={padT} width={plotW} height={plotH} fill="#f8fafc" />
+          <rect x={padL} y={padT} width={Math.max(0, baseX - padL)} height={Math.max(0, baseY - padT)} fill="#10b981" fillOpacity="0.065" />
+          <rect x={baseX} y={padT} width={Math.max(0, padL + plotW - baseX)} height={Math.max(0, baseY - padT)} fill="#0ea5e9" fillOpacity="0.055" />
+          <rect x={padL} y={baseY} width={Math.max(0, baseX - padL)} height={Math.max(0, padT + plotH - baseY)} fill="#94a3b8" fillOpacity="0.06" />
+          <rect x={baseX} y={baseY} width={Math.max(0, padL + plotW - baseX)} height={Math.max(0, padT + plotH - baseY)} fill="#f43f5e" fillOpacity="0.06" />
 
-        {/* 격자 및 눈금 */}
+          {/* 격자선 */}
+          {yTicks.map((val) => {
+            const yy = py(val);
+            return (
+              <line
+                key={`grid-y-${val}`}
+                x1={padL}
+                y1={yy}
+                x2={padL + plotW}
+                y2={yy}
+                stroke="#e2e8f0"
+                strokeWidth="1"
+                strokeDasharray="3 4"
+              />
+            );
+          })}
+          {xTicks.map((val) => {
+            const xx = px(val);
+            return (
+              <line
+                key={`grid-x-${val}`}
+                x1={xx}
+                y1={padT}
+                x2={xx}
+                y2={padT + plotH}
+                stroke="#e2e8f0"
+                strokeWidth="1"
+                strokeDasharray="3 4"
+              />
+            );
+          })}
+
+          {/* 4사분면 절대 고정 기준선 */}
+          <line x1={baseX} y1={padT} x2={baseX} y2={padT + plotH} stroke="#9333ea" strokeWidth="1.2" strokeDasharray="5 4" opacity="0.45" />
+          <line x1={padL} y1={baseY} x2={padL + plotW} y2={baseY} stroke="#9333ea" strokeWidth="1.2" strokeDasharray="5 4" opacity="0.45" />
+
+          {/* 선택된 점의 축 가이드 보조선 */}
+          {activeX != null && activeY != null && (
+            <g opacity="0.55">
+              <line x1={activeX} y1={activeY} x2={activeX} y2={padT + plotH} stroke="#0284c7" strokeWidth="1.2" strokeDasharray="3 3" />
+              <line x1={padL} y1={activeY} x2={activeX} y2={activeY} stroke="#0284c7" strokeWidth="1.2" strokeDasharray="3 3" />
+            </g>
+          )}
+        </g>
+
+        {/* 플롯 외곽 라운드 보더 */}
+        <rect x={padL} y={padT} width={plotW} height={plotH} rx="12" ry="12" fill="none" stroke="#e2e8f0" strokeWidth="1.2" />
+
+        {/* 사분면 필 배지 라벨 */}
+        <g opacity="0.92">
+          <rect x={padL + 10} y={padT + 10} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#d1fae5" />
+          <text x={padL + 54} y={padT + 24} textAnchor="middle" fontSize="11" fontWeight="800" fill="#059669">고수익 · 저위험</text>
+
+          <rect x={padL + plotW - 98} y={padT + 10} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#bae6fd" />
+          <text x={padL + plotW - 54} y={padT + 24} textAnchor="middle" fontSize="11" fontWeight="800" fill="#0284c7">고수익 · 고위험</text>
+
+          <rect x={padL + 10} y={padT + plotH - 30} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#e2e8f0" />
+          <text x={padL + 54} y={padT + plotH - 16} textAnchor="middle" fontSize="11" fontWeight="800" fill="#64748b">저수익 · 저위험</text>
+
+          <rect x={padL + plotW - 98} y={padT + plotH - 30} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#fecdd3" />
+          <text x={padL + plotW - 54} y={padT + plotH - 16} textAnchor="middle" fontSize="11" fontWeight="800" fill="#e11d48">저수익 · 고위험</text>
+        </g>
+
+        {/* 축 눈금 */}
         {yTicks.map((val) => {
           const yy = py(val);
           return (
-            <g key={`y-${val}`}>
-              <line x1={padL} y1={yy} x2={padL + plotW} y2={yy} stroke="#e2e8f0" strokeDasharray="3 3" />
-              <text x={padL - 8} y={yy + 4} textAnchor="end" fontSize="12" fill="#64748b">{val}%</text>
-            </g>
+            <text key={`y-${val}`} x={padL - 8} y={yy + 4} textAnchor="end" fontSize="11.5" fontWeight="600" fill="#64748b">
+              {val}%
+            </text>
           );
         })}
         {xTicks.map((val) => {
           const xx = px(val);
           return (
-            <g key={`x-${val}`}>
-              <line x1={xx} y1={padT} x2={xx} y2={padT + plotH} stroke="#e2e8f0" strokeDasharray="3 3" />
-              <text x={xx} y={padT + plotH + 18} textAnchor="middle" fontSize="12" fill="#64748b">{val}%</text>
-            </g>
+            <text key={`x-${val}`} x={xx} y={padT + plotH + 18} textAnchor="middle" fontSize="11.5" fontWeight="600" fill="#64748b">
+              {val}%
+            </text>
           );
         })}
-
-        {/* 외곽 축선 & 기준종목 십자선 */}
-        <line x1={padL} y1={padT + plotH} x2={padL + plotW} y2={padT + plotH} stroke="#cbd5e1" />
-        <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#cbd5e1" />
-        <line x1={baseX} y1={padT} x2={baseX} y2={padT + plotH} stroke="#9333ea" strokeDasharray="4 4" opacity="0.55" />
-        <line x1={padL} y1={baseY} x2={padL + plotW} y2={baseY} stroke="#9333ea" strokeDasharray="4 4" opacity="0.55" />
 
         {/* 축 제목 */}
         <text x={padL + plotW / 2} y={H - 6} textAnchor="middle" fontSize="12" fontWeight="700" fill="#475569">
@@ -416,91 +579,64 @@ function RiskReturnScatterChart({
           연환산 수익률
         </text>
 
-        {/* 11개 혼합 궤적선 */}
-        <path d={mixPath} fill="none" stroke="#0284c7" strokeWidth="2.5" opacity="0.78" />
+        {/* 페어별 100:0 ~ 0:100 Smooth Bezier 곡선 */}
+        {!isMultiPair && visibleIndexedRows.length > 1 && (
+          <path
+            d={pairCurves[0]?.path || ""}
+            fill="none"
+            stroke="url(#rrCurveGrad)"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            filter="url(#rrCurveGlow)"
+            opacity="0.9"
+          />
+        )}
+        {isMultiPair &&
+          pairCurves.map((curve) => (
+            <path
+              key={`curve-${curve.pairKey}`}
+              d={curve.path}
+              fill="none"
+              stroke={curve.color}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity="0.78"
+            />
+          ))}
 
-        {/* 체크된 벤치마크 마커 (◆) */}
-        {visibleBenchmarks.map((b) => {
-          const xVal = getXVal(b);
-          if (!isInBounds(xVal, b.cagr)) return null;
-          const cx = px(xVal);
-          const cy = py(b.cagr);
-          const color = benchColorMap[b.id] || "#64748b";
-          return (
-            <g
-              key={b.id}
-              className="cursor-pointer"
-              onMouseEnter={() =>
-                setHoveredDot({
-                  x: cx,
-                  y: cy,
-                  title: b.label,
-                  cagr: b.cagr,
-                  vol: b.volatility,
-                  mdd: b.mdd,
-                  sharpe: b.sharpe
-                })
-              }
-              onMouseLeave={() => setHoveredDot(null)}
-            >
-              <polygon
-                points={`${cx},${cy - 7} ${cx + 7},${cy} ${cx},${cy + 7} ${cx - 7},${cy}`}
-                fill={color}
-                stroke="#ffffff"
-                strokeWidth="1.5"
-              />
-              <text x={cx + 9} y={cy + 4} fontSize="12" fontWeight="700" fill="#334155">
-                {b.label}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* 기준종목 마커 (★) */}
-        {data.baseStock && isInBounds(getXVal(data.baseStock), data.baseStock.cagr) && (() => {
-          const starX = px(getXVal(data.baseStock));
-          const starY = py(data.baseStock.cagr);
-          return (
-            <g
-              className="cursor-pointer"
-              onMouseEnter={() =>
-                setHoveredDot({
-                  x: starX,
-                  y: starY,
-                  title: `★ 기준종목 · ${formatDisplayName(data.baseStock.name)}`,
-                  cagr: data.baseStock.cagr,
-                  vol: data.baseStock.volatility,
-                  mdd: data.baseStock.mdd,
-                  sharpe: data.baseStock.sharpe
-                })
-              }
-              onMouseLeave={() => setHoveredDot(null)}
-            >
-              <circle cx={starX} cy={starY} r="12" fill="#9333ea" fillOpacity="0.14" />
-              <text x={starX} y={starY + 5} textAnchor="middle" fontSize="16" fontWeight="900" fill="#9333ea">★</text>
-              <text x={starX} y={starY - 14} textAnchor="middle" fontSize="12" fontWeight="700" fill="#7e22ce">
-                {formatDisplayName(data.baseStock.name)}
-              </text>
-            </g>
-          );
-        })()}
-
-        {/* 10% 단위 혼합 11개 점 */}
-        {data.mixRows.map((row, idx) => {
+        {/* 10% 단위 혼합 조합 점 */}
+        {visibleIndexedRows.map(({ row, origIdx }, visiblePos) => {
           const cx = px(getXVal(row));
           const cy = py(row.cagr);
-          const isActive = idx === selectedIdx;
-          const isEnd = idx === 0 || idx === data.mixRows.length - 1;
+          const isActive = origIdx === selectedIdx;
+          const isEnd = isMultiPair
+            ? singleAssetPillOrigIndices.has(origIdx)
+            : visiblePos === 0 || visiblePos === visibleIndexedRows.length - 1;
+          const idx100 = row.weights?.findIndex((w) => w === 100) ?? -1;
+          const labelText = isMultiPair && !isActive && isEnd && idx100 >= 0
+            ? `${idx100 + 1}번 100%`
+            : row.label || `${row.w1}:${row.w2}`;
+          const pillW = labelText.length * 6.8 + 12;
+          const pairColor = pairColorByKey[row.pairKey || "1-2"] || "#0ea5e9";
+          const dotColor = isActive
+            ? "#0284c7"
+            : row.isMaxSharpe
+              ? "#10b981"
+              : isMultiPair
+                ? pairColor
+                : "#0ea5e9";
           return (
             <g
-              key={`${row.w1}-${row.w2}`}
+              key={`${row.pairKey || "1-2"}-${row.w1}-${row.w2}`}
               className="cursor-pointer"
-              onClick={() => onSelectIdx(idx)}
+              onClick={() => onSelectIdx(origIdx)}
               onMouseEnter={() =>
                 setHoveredDot({
                   x: cx,
                   y: cy,
-                  title: `혼합 ${row.w1}:${row.w2}${row.isMaxSharpe ? " (최대 샤프)" : row.isMinVol ? " (최소 변동성)" : ""}`,
+                  title: `혼합 ${row.label || `${row.w1}:${row.w2}`}${row.isMaxSharpe ? " (최대 샤프)" : row.isMinVol ? " (최소 변동성)" : ""}`,
                   cagr: row.cagr,
                   vol: row.volatility,
                   mdd: row.mdd,
@@ -509,26 +645,46 @@ function RiskReturnScatterChart({
               }
               onMouseLeave={() => setHoveredDot(null)}
             >
-              {isActive && <circle cx={cx} cy={cy} r="13" fill="#0284c7" fillOpacity="0.2" />}
+              {isActive && (
+                <>
+                  <circle cx={cx} cy={cy} r="16" fill="#0284c7" fillOpacity="0.12" />
+                  <circle cx={cx} cy={cy} r="11.5" fill="#0284c7" fillOpacity="0.22" />
+                </>
+              )}
               <circle
                 cx={cx}
                 cy={cy}
-                r={isActive ? 7.5 : isEnd ? 6 : 4.8}
-                fill={isActive ? "#0284c7" : row.isMaxSharpe ? "#10b981" : "#0ea5e9"}
+                r={isActive ? 7.5 : isEnd ? 5.8 : isMultiPair ? 4.2 : 5}
+                fill={dotColor}
+                fillOpacity={1}
                 stroke="#ffffff"
-                strokeWidth="2"
+                strokeWidth={isActive ? 2.5 : isMultiPair ? 1.6 : 2}
+                filter="url(#rrDotShadow)"
               />
               {(isActive || isEnd) && (
-                <text
-                  x={cx}
-                  y={cy - 11}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fill={isActive ? "#0c4a6e" : "#475569"}
-                >
-                  {row.w1}:{row.w2}
-                </text>
+                <g filter={isActive ? "url(#rrDotShadow)" : undefined}>
+                  <rect
+                    x={cx - pillW / 2}
+                    y={cy - 30}
+                    width={pillW}
+                    height="17"
+                    rx="6"
+                    fill={isActive ? "#0284c7" : "#ffffff"}
+                    fillOpacity={isActive ? "0.96" : "0.9"}
+                    stroke={isActive ? "#0284c7" : "#cbd5e1"}
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={cx}
+                    y={cy - 18.5}
+                    textAnchor="middle"
+                    fontSize="10.5"
+                    fontWeight="800"
+                    fill={isActive ? "#ffffff" : "#475569"}
+                  >
+                    {labelText}
+                  </text>
+                </g>
               )}
             </g>
           );
@@ -562,9 +718,10 @@ export default function RiskReturnPage() {
   const { user } = useAuth();
 
   const [period, setPeriod] = useState("5y");
-  const [baseStock, setBaseStock] = useState(null);
   const [targetStocks, setTargetStocks] = useState([]);
-  const [checkedBenchmarks, setCheckedBenchmarks] = useState([]);
+  const [hiddenTargetSymbols, setHiddenTargetSymbols] = useState([]);
+  const [hiddenPairKeys, setHiddenPairKeys] = useState([]);
+  const [analyzedTargetSymbols, setAnalyzedTargetSymbols] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -572,29 +729,69 @@ export default function RiskReturnPage() {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [xMode, setXMode] = useState("vol");
 
-  const toggleBenchmark = (id) => {
-    setCheckedBenchmarks((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+  const toggleTargetChartVisibility = (symbol) => {
+    const isCurrentlyHidden = hiddenTargetSymbols.includes(symbol);
+    const nextHiddenSymbols = isCurrentlyHidden
+      ? hiddenTargetSymbols.filter((s) => s !== symbol)
+      : [...hiddenTargetSymbols, symbol];
+
+    setHiddenTargetSymbols(nextHiddenSymbols);
+
+    // 좌측에서 종목을 다시 체크할 때 해당 종목이 포함된(그리고 상대 종목도 체크된) 우측 조합들도 함께 체크
+    if (isCurrentlyHidden && resultData?.mixRows) {
+      const targetIdx = analyzedTargetSymbols.indexOf(symbol);
+      if (targetIdx >= 0) {
+        const nextHiddenIdxSet = new Set();
+        analyzedTargetSymbols.forEach((sym, i) => {
+          if (nextHiddenSymbols.includes(sym)) nextHiddenIdxSet.add(i);
+        });
+
+        const pairKeysToCheck = new Set();
+        resultData.mixRows.forEach((r) => {
+          const indices = r.pairIndices || [];
+          if (
+            indices.includes(targetIdx) &&
+            !indices.some((i) => nextHiddenIdxSet.has(i))
+          ) {
+            pairKeysToCheck.add(r.pairKey || "1-2");
+          }
+        });
+
+        if (pairKeysToCheck.size > 0) {
+          setHiddenPairKeys((prev) => prev.filter((k) => !pairKeysToCheck.has(k)));
+        }
+      }
+    }
+  };
+
+  const togglePairChartVisibility = (pairKey) => {
+    setHiddenPairKeys((prev) =>
+      prev.includes(pairKey) ? prev.filter((k) => k !== pairKey) : [...prev, pairKey]
     );
   };
 
   const handleAddTargetStock = (stock) => {
-    if (targetStocks.length >= 2) return;
+    if (targetStocks.length >= 4) return;
     if (targetStocks.some((s) => s.symbol === stock.symbol)) {
       setErrorMsg("이미 조회대상종목에 추가된 종목입니다.");
       return;
     }
     setErrorMsg("");
+    setHiddenTargetSymbols((prev) => prev.filter((s) => s !== stock.symbol));
     setTargetStocks((prev) => [...prev, stock]);
   };
 
   const handleRemoveTargetStock = (idx) => {
+    const removed = targetStocks[idx];
     setTargetStocks((prev) => prev.filter((_, i) => i !== idx));
+    if (removed?.symbol) {
+      setHiddenTargetSymbols((prev) => prev.filter((s) => s !== removed.symbol));
+    }
   };
 
   const handleRunAnalysis = useCallback(async () => {
     if (targetStocks.length === 0) {
-      setErrorMsg("조회대상종목을 1개 이상 선택해 주세요 (최대 2개).");
+      setErrorMsg("조회대상종목을 1개 이상 선택해 주세요 (최대 4개).");
       return;
     }
 
@@ -606,7 +803,6 @@ export default function RiskReturnPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           period,
-          baseStock,
           targetStocks
         })
       });
@@ -616,18 +812,47 @@ export default function RiskReturnPage() {
         return;
       }
       setResultData(json);
+      setAnalyzedTargetSymbols(targetStocks.map((s) => s.symbol));
+      setHiddenPairKeys([]);
       setSelectedIdx(json.defaultSelectedIdx ?? 0);
     } catch {
       setErrorMsg("네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
       setLoading(false);
     }
-  }, [period, baseStock, targetStocks]);
+  }, [period, targetStocks]);
 
-  const visibleBenchmarks = useMemo(() => {
-    if (!resultData?.benchmarks) return [];
-    return resultData.benchmarks.filter((b) => checkedBenchmarks.includes(b.id));
-  }, [resultData, checkedBenchmarks]);
+  const hiddenTargetIndices = useMemo(() => {
+    const set = new Set();
+    analyzedTargetSymbols.forEach((sym, idx) => {
+      if (hiddenTargetSymbols.includes(sym)) set.add(idx);
+    });
+    return set;
+  }, [analyzedTargetSymbols, hiddenTargetSymbols]);
+
+  const pairLegendItems = useMemo(() => {
+    if (!resultData?.mixRows) return [];
+    const seen = [];
+    const map = new Set();
+    const isRowStockEnabled = (row) =>
+      !(row.pairIndices || []).some((i) => hiddenTargetIndices.has(i));
+
+    resultData.mixRows.forEach((r) => {
+      const key = r.pairKey || "1-2";
+      const colorIdx = map.size;
+      if (!map.has(key)) {
+        map.add(key);
+        seen.push({
+          pairKey: key,
+          pairLabel: r.pairLabel || key,
+          pairIndices: r.pairIndices || [],
+          color: PAIR_COLOR_PALETTE[colorIdx % PAIR_COLOR_PALETTE.length],
+          stockDisabled: !isRowStockEnabled(r)
+        });
+      }
+    });
+    return seen;
+  }, [resultData, hiddenTargetIndices]);
 
   const selectedMix = resultData?.mixRows?.[selectedIdx] || null;
 
@@ -644,7 +869,7 @@ export default function RiskReturnPage() {
               리스크 · 리턴 프로파일
             </h1>
             <p className="text-xs md:text-sm font-medium text-slate-500 mt-0.5">
-              기준종목 및 벤치마크 대비 조회대상종목(100:0 ~ 0:100, 10% 단위)의 위험·수익 효율 비교
+              조회대상종목(최대 4종목 · 10% 단위 조합)의 위험·수익 효율 비교
             </p>
           </div>
         </div>
@@ -668,7 +893,7 @@ export default function RiskReturnPage() {
                   프로파일 설정
                 </h2>
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200/80">
-                  최대 2종목 혼합
+                  최대 4종목 혼합
                 </span>
               </div>
 
@@ -696,92 +921,65 @@ export default function RiskReturnPage() {
                 </div>
               </div>
 
-              {/* 기준종목 */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">기준종목 (선택 · 4사분면 원점)</span>
-                  {baseStock && (
-                    <span className="text-[11px] font-bold text-purple-600">선택 완료</span>
-                  )}
-                </div>
-                {!baseStock ? (
-                  <StockSearchField
-                    placeholder="기준종목 검색 후 Enter..."
-                    ariaLabel="기준종목 검색"
-                    onSelect={(item) => {
-                      setBaseStock(item);
-                      setErrorMsg("");
-                    }}
-                    onEmptySearchAlert={(q) => setErrorMsg(`"${q}" 검색 결과가 없습니다.`)}
-                  />
-                ) : (
-                  <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-purple-50/70 border border-purple-200/80">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Star size={14} className="text-purple-600 fill-purple-600 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-purple-950 truncate">
-                          {formatDisplayName(baseStock.name)}
-                        </div>
-                        <div className="text-[10px] font-mono text-purple-500 truncate">
-                          {baseStock.code} · {baseStock.market}
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setBaseStock(null)}
-                      className="p-1 text-purple-400 hover:text-rose-500 transition-colors cursor-pointer"
-                      aria-label="기준종목 삭제"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* 조회대상종목 (최대 2개) */}
+              {/* 조회대상종목 (최대 4개) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">조회대상종목 (최대 2개)</span>
-                  <span className="text-[11px] font-bold text-sky-600">{targetStocks.length} / 2</span>
+                  <span className="text-xs font-bold text-slate-500">조회대상종목 (최대 4개)</span>
+                  <span className="text-[11px] font-bold text-sky-600">{targetStocks.length} / 4</span>
                 </div>
 
                 <StockSearchField
                   placeholder={
-                    targetStocks.length >= 2
-                      ? "최대 2종목 선택 완료"
+                    targetStocks.length >= 4
+                      ? "최대 4종목 선택 완료"
                       : "+ 혼합할 종목 검색 후 Enter..."
                   }
-                  disabled={targetStocks.length >= 2}
+                  disabled={targetStocks.length >= 4}
                   ariaLabel="조회대상종목 검색"
                   onSelect={handleAddTargetStock}
                   onEmptySearchAlert={(q) => setErrorMsg(`"${q}" 검색 결과가 없습니다.`)}
                 />
 
-                {/* 2개 슬롯 표시 */}
+                {/* 4개 슬롯 표시 */}
                 <div className="space-y-1.5">
-                  {[0, 1].map((slotIdx) => {
+                  {[0, 1, 2, 3].map((slotIdx) => {
                     const item = targetStocks[slotIdx];
                     if (!item) {
                       return (
                         <div
                           key={`empty-slot-${slotIdx}`}
-                          className="h-[42px] rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex items-center justify-center gap-1.5 text-xs text-slate-400"
+                          className="h-[36px] rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex items-center justify-center gap-1.5 text-xs text-slate-400"
                         >
                           <Plus size={13} />
                           <span>대상종목 {slotIdx + 1} (미지정)</span>
                         </div>
                       );
                     }
+                    const isVisible = !hiddenTargetSymbols.includes(item.symbol);
                     return (
                       <div
                         key={item.symbol}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200"
+                        className={`flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 transition-opacity ${
+                          isVisible ? "opacity-100" : "opacity-55"
+                        }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleTargetChartVisibility(item.symbol)}
+                            className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors cursor-pointer ${
+                              isVisible
+                                ? "bg-sky-600 border-sky-600 text-white"
+                                : "bg-white border-slate-300 text-transparent"
+                            }`}
+                            title="차트 표시/숨김"
+                            aria-label={`${formatDisplayName(item.name)} 차트 표시 토글`}
+                          >
+                            <Check size={11} strokeWidth={3} />
+                          </button>
                           <span
                             className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                              slotIdx === 0 ? "bg-sky-600" : "bg-emerald-500"
+                              TARGET_DOT_COLORS[slotIdx] || "bg-sky-600"
                             }`}
                           />
                           <div className="min-w-0">
@@ -802,39 +1000,6 @@ export default function RiskReturnPage() {
                           <X size={14} />
                         </button>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 비교 벤치마크 체크박스 */}
-              <div className="space-y-1.5 pt-3 border-t border-slate-100">
-                <span className="text-xs font-bold text-slate-500 block">비교 벤치마크 표시</span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {BENCHMARK_OPTIONS.map((b) => {
-                    const checked = checkedBenchmarks.includes(b.id);
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => toggleBenchmark(b.id)}
-                        className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                          checked
-                            ? "bg-sky-50/70 border-sky-200 text-slate-800"
-                            : "bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-600"
-                        }`}
-                      >
-                        <span
-                          className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
-                            checked
-                              ? "bg-sky-600 border-sky-600 text-white"
-                              : "bg-white border-slate-300"
-                          }`}
-                        >
-                          {checked && <Check size={11} strokeWidth={3} />}
-                        </span>
-                        <span className="truncate">{b.label}</span>
-                      </button>
                     );
                   })}
                 </div>
@@ -868,8 +1033,10 @@ export default function RiskReturnPage() {
             {/* 좌측 하단: 선택 조합 요약 카드 */}
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 flex-1 min-h-0 flex flex-col justify-between">
               <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-                <h2 className="text-sm font-black text-slate-900">
-                  {selectedMix ? `선택 조합 (${selectedMix.w1} : ${selectedMix.w2})` : "선택 조합"}
+                <h2 className="text-sm font-black text-slate-900 truncate pr-2">
+                  {selectedMix
+                    ? `선택 조합 (${selectedMix.label || `${selectedMix.w1}:${selectedMix.w2}`})`
+                    : "선택 조합"}
                 </h2>
                 {selectedMix && (
                   <span
@@ -898,9 +1065,13 @@ export default function RiskReturnPage() {
               ) : (
                 <>
                   <div className="text-[11px] font-medium text-slate-500 truncate">
-                    {resultData.mixLabels.b
-                      ? `${formatDisplayName(resultData.mixLabels.a)} ${selectedMix.w1}% · ${formatDisplayName(resultData.mixLabels.b)} ${selectedMix.w2}%`
-                      : `${formatDisplayName(resultData.mixLabels.a)} 100% (단독)`}
+                    {resultData.mixAssetNames?.length
+                      ? resultData.mixAssetNames
+                          .map((name, idx) => `${formatDisplayName(name)} ${selectedMix.weights?.[idx] ?? 0}%`)
+                          .join(" · ")
+                      : resultData.mixLabels.b
+                        ? `${formatDisplayName(resultData.mixLabels.a)} ${selectedMix.w1}% · ${formatDisplayName(resultData.mixLabels.b)} ${selectedMix.w2}%`
+                        : `${formatDisplayName(resultData.mixLabels.a)} 100% (단독)`}
                   </div>
                   <div className="grid grid-cols-2 gap-2.5 tabular-nums">
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
@@ -932,42 +1103,9 @@ export default function RiskReturnPage() {
                       </div>
                     </div>
                   </div>
-                  {(() => {
-                    const comp =
-                      resultData.baseStock ||
-                      resultData.benchmarks?.find((b) => b.id === "SPY") ||
-                      null;
-                    if (!comp) {
-                      return (
-                        <div className="pt-2.5 border-t border-slate-100 text-xs text-slate-400">
-                          기준종목 미선택 (단독 분석)
-                        </div>
-                      );
-                    }
-                    const compLabel = resultData.baseStock
-                      ? `기준종목(${formatDisplayName(resultData.baseStock.name)})`
-                      : "S&P500";
-                    return (
-                      <div className="pt-2.5 border-t border-slate-100 text-xs text-slate-500 tabular-nums">
-                        {compLabel} 대비 수익률{" "}
-                        <strong
-                          className={
-                            selectedMix.cagr - comp.cagr >= 0
-                              ? "text-rose-600"
-                              : "text-blue-600"
-                          }
-                        >
-                          {selectedMix.cagr - comp.cagr >= 0 ? "+" : ""}
-                          {(selectedMix.cagr - comp.cagr).toFixed(2)}%p
-                        </strong>{" "}
-                        · 변동성{" "}
-                        <strong className="text-slate-800">
-                          {selectedMix.volatility - comp.volatility >= 0 ? "+" : ""}
-                          {(selectedMix.volatility - comp.volatility).toFixed(2)}%p
-                        </strong>
-                      </div>
-                    );
-                  })()}
+                  <div className="pt-2.5 border-t border-slate-100 text-xs text-slate-400 tabular-nums">
+                    분석 기간: {resultData.startDate} ~ {resultData.endDate} ({resultData.tradingDays}거래일)
+                  </div>
                 </>
               )}
             </div>
@@ -976,7 +1114,7 @@ export default function RiskReturnPage() {
           {/* ── 우측 컬럼: 상단 산점도 + 하단 비중별 성과비교 (백테스트와 동일한 너비 및 935px 높이) ── */}
           <div className="lg:col-span-8 xl:col-span-9 flex flex-col gap-5 lg:h-[935px] lg:min-h-[935px] lg:max-h-[935px]">
             {/* 우측 상단: 리스크 · 리턴 산점도 */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 flex-1 min-h-0 flex flex-col gap-3">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 flex-1 min-h-0 flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base font-black text-slate-900">리스크 · 리턴 산점도</h2>
@@ -1016,34 +1154,67 @@ export default function RiskReturnPage() {
                     리스크 · 리턴 산점도 분석 대기 중
                   </p>
                   <p className="text-xs text-slate-400 mt-1">
-                    좌측에서 기준종목과 조회대상종목(최대 2개)을 선택하고 실행하기를 눌러주세요.
+                    좌측에서 조회대상종목(최대 4개)을 선택하고 실행하기를 눌러주세요.
                   </p>
                 </div>
               ) : (
                 <>
                   <RiskReturnScatterChart
                     data={resultData}
-                    visibleBenchmarks={visibleBenchmarks}
                     xMode={xMode}
                     selectedIdx={selectedIdx}
                     onSelectIdx={setSelectedIdx}
+                    hiddenTargetIndices={hiddenTargetIndices}
+                    hiddenPairKeys={hiddenPairKeys}
                   />
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2.5 border-t border-slate-100 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-500">
                     <span className="inline-flex items-center gap-1 font-semibold text-purple-700">
                       기준선: 수익률 10% · {xMode === "vol" ? "변동성 15%" : "|MDD| 20%"}
                     </span>
-                    {resultData.baseStock && (
+                    {pairLegendItems.length > 1 ? (
+                      <div className="inline-flex flex-wrap items-center gap-1.5">
+                        {pairLegendItems.map((p) => {
+                          const checked = !p.stockDisabled && !hiddenPairKeys.includes(p.pairKey);
+                          return (
+                            <button
+                              key={p.pairKey}
+                              type="button"
+                              disabled={p.stockDisabled}
+                              onClick={() => togglePairChartVisibility(p.pairKey)}
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs font-bold transition-all ${
+                                p.stockDisabled
+                                  ? "bg-slate-50 border-slate-200/70 text-slate-400 opacity-45 cursor-not-allowed"
+                                  : checked
+                                    ? "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                    : "bg-white border-slate-200/70 text-slate-400 opacity-65 hover:opacity-90 cursor-pointer"
+                              }`}
+                              title={
+                                p.stockDisabled
+                                  ? "포함된 종목이 체크 해제되어 비활성화됨"
+                                  : "선택 조합 차트 표시/숨김"
+                              }
+                              aria-label={`${p.pairKey} 조합 차트 표시 토글`}
+                            >
+                              <span
+                                className="w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 transition-colors"
+                                style={{
+                                  backgroundColor: checked ? p.color : "#ffffff",
+                                  borderColor: checked ? p.color : "#cbd5e1"
+                                }}
+                              >
+                                {checked && <Check size={10} strokeWidth={3} className="text-white" />}
+                              </span>
+                              <span>{p.pairKey}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
                       <span className="inline-flex items-center gap-1 font-semibold">
-                        <span className="text-purple-600">★</span> 기준종목 ({formatDisplayName(resultData.baseStock.name)})
+                        <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block" />
+                        혼합 비율 (100:0 ~ 0:100)
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1 font-semibold">
-                      <span className="text-sky-500">◆</span> 체크된 벤치마크
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-semibold">
-                      <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block" />
-                      혼합 비율 (100:0 ~ 0:100)
-                    </span>
                     <span className="inline-flex items-center gap-1 font-semibold">
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
                       최대 샤프 지점
@@ -1059,12 +1230,12 @@ export default function RiskReturnPage() {
                 <h2 className="text-base font-black text-slate-900">
                   비중별 성과 비교 (10% 단위)
                 </h2>
-                <span className="text-xs text-slate-400 font-medium">
+                <span className="text-xs text-slate-400 font-medium truncate max-w-[560px]">
                   {resultData
-                    ? resultData.mixLabels.b
-                      ? `${formatDisplayName(resultData.mixLabels.a)} : ${formatDisplayName(resultData.mixLabels.b)} (행 클릭 시 산점도 연동)`
+                    ? resultData.mixAssetNames?.length >= 2
+                      ? `${resultData.mixAssetNames.map(formatDisplayName).join(" : ")} (행 클릭 시 산점도 연동)`
                       : `${formatDisplayName(resultData.mixLabels.a)} 단독 성과`
-                    : "실행 후 100:0 ~ 0:100 성과가 표시됩니다"}
+                    : "실행 후 10% 단위 조합 성과가 표시됩니다"}
                 </span>
               </div>
 
@@ -1088,9 +1259,10 @@ export default function RiskReturnPage() {
                     <tbody className="divide-y divide-slate-100">
                       {resultData.mixRows.map((row, idx) => {
                         const active = idx === selectedIdx;
+                        const rowLabel = row.label || `${row.w1}:${row.w2}`;
                         return (
                           <tr
-                            key={`${row.w1}-${row.w2}`}
+                            key={`${row.pairKey || "1-2"}-${row.w1}-${row.w2}`}
                             onClick={() => setSelectedIdx(idx)}
                             className={`cursor-pointer transition-colors ${
                               active
@@ -1098,8 +1270,8 @@ export default function RiskReturnPage() {
                                 : "hover:bg-slate-50 text-slate-700"
                             }`}
                           >
-                            <td className="py-2.5 px-3 text-left">
-                              {row.w1} : {row.w2}
+                            <td className="py-2.5 px-3 text-left font-mono">
+                              {rowLabel}
                             </td>
                             <td
                               className={`py-2.5 px-3 text-right font-bold ${

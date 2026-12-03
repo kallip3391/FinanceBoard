@@ -199,29 +199,88 @@ function computeSeriesMetrics(values) {
   };
 }
 
-function simulateTwoAssetMix(pricesA, pricesB, dates, weightA) {
-  const weightB = 1 - weightA;
+/**
+ * 다중 자산(1~4종목) 월간 리밸런싱 혼합 시뮬레이션
+ */
+function simulateMultiAssetMix(priceMatrix, dates, weightsPct) {
+  const m = priceMatrix.length;
   const n = dates.length;
-  if (n < 2) return [1];
+  if (n < 2 || m === 0) return [1];
 
-  const series = new Array(n);
+  const weights = weightsPct.map((w) => w / 100);
+  const shares = new Float64Array(m);
+  const series = new Float64Array(n);
+
   let val = 100;
-  let sharesA = weightA > 0 ? (val * weightA) / pricesA[0] : 0;
-  let sharesB = weightB > 0 ? (val * weightB) / pricesB[0] : 0;
-  let lastMonth = dates[0].slice(0, 7);
+  for (let k = 0; k < m; k++) {
+    shares[k] = weights[k] > 0 ? (val * weights[k]) / priceMatrix[k][0] : 0;
+  }
   series[0] = val;
+  let lastMonth = dates[0].slice(0, 7);
 
   for (let i = 1; i < n; i++) {
-    const curMonth = dates[i].slice(0, 7);
-    val = sharesA * pricesA[i] + sharesB * pricesB[i];
+    val = 0;
+    for (let k = 0; k < m; k++) {
+      val += shares[k] * priceMatrix[k][i];
+    }
     series[i] = val;
+
+    const curMonth = dates[i].slice(0, 7);
     if (curMonth !== lastMonth) {
       lastMonth = curMonth;
-      sharesA = weightA > 0 ? (val * weightA) / pricesA[i] : 0;
-      sharesB = weightB > 0 ? (val * weightB) / pricesB[i] : 0;
+      for (let k = 0; k < m; k++) {
+        shares[k] = weights[k] > 0 ? (val * weights[k]) / priceMatrix[k][i] : 0;
+      }
     }
   }
   return series;
+}
+
+/**
+ * 종목 수(1~4개)에 따른 페어별 10% 단위 비중 조합 생성 (100:0 ~ 0:100)
+ * - 1종목: [[100]]
+ * - 2종목: (1,2) 11개
+ * - 3종목: (1,2), (1,3), (2,3) 순서 각 11개 (총 33개)
+ * - 4종목: (1,2), (1,3), (1,4), (2,3), (2,4), (3,4) 순서 각 11개 (총 66개)
+ */
+function generatePairwiseCombinations(assetCount, step = 10) {
+  if (assetCount <= 1) {
+    return [
+      {
+        weights: [100],
+        pairKey: '1',
+        pairLabel: '1',
+        pairIndices: [0],
+        w1: 100,
+        w2: 0,
+        label: '100'
+      }
+    ];
+  }
+
+  const results = [];
+  for (let i = 0; i < assetCount; i++) {
+    for (let j = i + 1; j < assetCount; j++) {
+      const pairKey = `${i + 1}-${j + 1}`;
+      const pairLabel = `${i + 1}·${j + 1}`;
+      for (let w = 100; w >= 0; w -= step) {
+        const w2 = 100 - w;
+        const weights = new Array(assetCount).fill(0);
+        weights[i] = w;
+        weights[j] = w2;
+        results.push({
+          weights,
+          pairKey,
+          pairLabel,
+          pairIndices: [i, j],
+          w1: w,
+          w2,
+          label: assetCount === 2 ? `${w}:${w2}` : `[${pairLabel}] ${w}:${w2}`
+        });
+      }
+    }
+  }
+  return results;
 }
 
 function getPeriodCutoffDate(latestDate, period) {
@@ -240,13 +299,11 @@ export async function POST(request) {
     const body = await request.json();
     const {
       period = '5y',
-      baseStock,
       targetStocks = []
     } = body;
 
-    const hasBase = Boolean(baseStock?.symbol);
-    if (!Array.isArray(targetStocks) || targetStocks.length === 0 || targetStocks.length > 2) {
-      return NextResponse.json({ error: '조회대상종목은 1개 이상 최대 2개까지 선택해 주세요.' }, { status: 400 });
+    if (!Array.isArray(targetStocks) || targetStocks.length === 0 || targetStocks.length > 4) {
+      return NextResponse.json({ error: '조회대상종목은 1개 이상 최대 4개까지 선택해 주세요.' }, { status: 400 });
     }
 
     const range =
@@ -255,22 +312,11 @@ export async function POST(request) {
       period === '5y' ? '6y' :
       period === '10y' ? '10y' : 'max';
 
-    const benchmarkDefs = [
-      { id: 'SPY', label: 'S&P500', symbol: 'SPY' },
-      { id: 'QQQ', label: '나스닥100', symbol: 'QQQ' },
-      { id: 'TLT', label: '채권(TLT)', symbol: 'TLT' },
-      { id: 'GLD', label: '금(GLD)', symbol: 'GLD' }
-    ];
-
-    const stockRequests = hasBase ? [baseStock, ...targetStocks] : [...targetStocks];
-    const [fxRaw, ...fetchedAll] = await Promise.all([
+    const stockRequests = [...targetStocks];
+    const [fxRaw, ...stockMaps] = await Promise.all([
       fetchYahooHistory('KRW=X', range),
-      ...stockRequests.map((s) => fetchStockHistoryMap(s, range, period)),
-      ...benchmarkDefs.map((b) => fetchYahooHistory(b.symbol, range))
+      ...stockRequests.map((s) => fetchStockHistoryMap(s, range, period))
     ]);
-
-    const stockMaps = fetchedAll.slice(0, stockRequests.length);
-    const benchMaps = fetchedAll.slice(stockRequests.length);
 
     for (let i = 0; i < stockRequests.length; i++) {
       if (!stockMaps[i] || stockMaps[i].size < 10) {
@@ -283,9 +329,8 @@ export async function POST(request) {
 
     const fxLookup = fxRaw && fxRaw.size > 0 ? buildSortedLookup(fxRaw) : null;
     const stockLookups = stockMaps.map(buildSortedLookup);
-    const benchLookups = benchMaps.map((m) => (m && m.size > 0 ? buildSortedLookup(m) : null));
 
-    // 기준종목 + 조회대상종목들의 공통 시작일 & 종료일 결정
+    // 선택 종목들의 공통 시작일 & 종료일 결정
     let commonStart = '1900-01-01';
     let commonEnd = '9999-12-31';
     stockLookups.forEach((lk) => {
@@ -298,7 +343,6 @@ export async function POST(request) {
     const cutoffDate = getPeriodCutoffDate(commonEnd, period);
     const effectiveStart = cutoffDate > commonStart ? cutoffDate : commonStart;
 
-    // 기준종목 거래일 축을 기준으로 유효 구간 날짜 추출
     const dateSet = new Set();
     stockLookups.forEach((lk) => {
       lk.dates.forEach((d) => {
@@ -326,75 +370,31 @@ export async function POST(request) {
       });
     });
 
-    const baseResult = hasBase
-      ? {
-          symbol: baseStock.symbol,
-          name: baseStock.name || baseStock.symbol,
-          code: baseStock.code || baseStock.symbol,
-          ...computeSeriesMetrics(stockKrwSeries[0])
-        }
-      : null;
+    // 혼합 대상 자산 결정 (1~4종목)
+    const mixSeriesMatrix = stockKrwSeries;
+    const mixAssetNames = targetStocks.map((s) => s.name || s.symbol);
+    const mixMode = targetStocks.length >= 2 ? 'multi_targets' : 'single_target';
 
-    const benchmarkResults = benchmarkDefs.map((b, idx) => {
-      const lk = benchLookups[idx];
-      if (!lk) return null;
-      const bSeries = dates.map((d) => {
-        const p = getPriceOnOrBefore(lk, d, 100);
-        const fx = fxLookup ? getPriceOnOrBefore(fxLookup, d, 1350) : 1350;
-        return p * fx;
-      });
+    const comboDefs = generatePairwiseCombinations(mixSeriesMatrix.length, 10);
+
+    const mixRows = comboDefs.map((combo) => {
+      const simSeries = simulateMultiAssetMix(mixSeriesMatrix, dates, combo.weights);
+      const metrics = computeSeriesMetrics(simSeries);
       return {
-        id: b.id,
-        label: b.label,
-        symbol: b.symbol,
-        ...computeSeriesMetrics(bSeries)
+        weights: combo.weights,
+        pairKey: combo.pairKey,
+        pairLabel: combo.pairLabel,
+        pairIndices: combo.pairIndices,
+        label: combo.label,
+        w1: combo.w1,
+        w2: combo.w2,
+        ...metrics,
+        isMaxSharpe: false,
+        isMinVol: false,
+        isSingleEndpoint: combo.weights.some((w) => w === 100)
       };
-    }).filter(Boolean);
+    });
 
-    // 10% 단위 혼합 비율 계산
-    // 2개 선택 시: targetStocks[0] vs targetStocks[1] (11개)
-    // 1개 선택 + 기준종목 있음: targetStocks[0] vs baseStock (11개)
-    // 1개 선택 + 기준종목 없음: targetStocks[0] 단독 (1개)
-    const targetStartIdx = hasBase ? 1 : 0;
-    const seriesA = stockKrwSeries[targetStartIdx];
-    const mixLabelA = targetStocks[0].name || targetStocks[0].symbol;
-    const hasSecondMixAsset = targetStocks.length === 2 || hasBase;
-    const seriesB = targetStocks.length === 2
-      ? stockKrwSeries[targetStartIdx + 1]
-      : hasBase
-        ? stockKrwSeries[0]
-        : null;
-    const mixLabelB = targetStocks.length === 2
-      ? (targetStocks[1].name || targetStocks[1].symbol)
-      : hasBase
-        ? (baseStock.name || baseStock.symbol)
-        : '';
-
-    const mixRows = [];
-    if (hasSecondMixAsset && seriesB) {
-      for (let w1 = 100; w1 >= 0; w1 -= 10) {
-        const w2 = 100 - w1;
-        const simSeries = simulateTwoAssetMix(seriesA, seriesB, dates, w1 / 100);
-        const metrics = computeSeriesMetrics(simSeries);
-        mixRows.push({
-          w1,
-          w2,
-          ...metrics,
-          isMaxSharpe: false,
-          isMinVol: false
-        });
-      }
-    } else {
-      mixRows.push({
-        w1: 100,
-        w2: 0,
-        ...computeSeriesMetrics(seriesA),
-        isMaxSharpe: true,
-        isMinVol: true
-      });
-    }
-
-    // 최대 샤프 & 최소 변동성 표시
     let maxSharpeIdx = 0;
     let minVolIdx = 0;
     for (let i = 1; i < mixRows.length; i++) {
@@ -409,10 +409,9 @@ export async function POST(request) {
       startDate: dates[0],
       endDate: dates[dates.length - 1],
       tradingDays: dates.length,
-      mixMode: targetStocks.length === 2 ? 'two_targets' : hasBase ? 'target_vs_base' : 'single_target',
-      mixLabels: { a: mixLabelA, b: mixLabelB },
-      baseStock: baseResult,
-      benchmarks: benchmarkResults,
+      mixMode,
+      mixAssetNames,
+      mixLabels: { a: mixAssetNames[0] || '', b: mixAssetNames[1] || '' },
       mixRows,
       defaultSelectedIdx: maxSharpeIdx
     });
