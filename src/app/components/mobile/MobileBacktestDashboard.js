@@ -266,34 +266,17 @@ export default function MobileBacktestDashboard({
 
     clearPendingRestore();
 
-    const runRestore = () => {
-      clearPendingRestore();
+    blurRestoreTimerRef.current = setTimeout(() => {
+      blurRestoreTimerRef.current = null;
       const activeTag = document.activeElement?.tagName;
       if (!["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) {
         isEditingTopInputRef.current = false;
         const targetY = preKeyboardScrollYRef.current;
         if (typeof window !== "undefined" && Math.abs((window.scrollY || 0) - targetY) > 1) {
-          window.scrollTo({ top: targetY, left: window.scrollX || 0, behavior: "instant" });
+          window.scrollTo({ top: targetY, left: window.scrollX || 0, behavior: "smooth" });
         }
       }
-    };
-
-    const onViewportClose = () => {
-      if (
-        window.visualViewport &&
-        Math.abs(window.visualViewport.height - window.innerHeight) < 40 &&
-        (window.visualViewport.offsetTop || 0) < 2
-      ) {
-        runRestore();
-      }
-    };
-
-    if (typeof window !== "undefined" && window.visualViewport) {
-      viewportCloseHandlerRef.current = onViewportClose;
-      window.visualViewport.addEventListener("resize", onViewportClose);
-      window.visualViewport.addEventListener("scroll", onViewportClose);
-    }
-    blurRestoreTimerRef.current = setTimeout(runRestore, 300);
+    }, 120);
   };
 
   const handleAmountKeyDown = (e) => {
