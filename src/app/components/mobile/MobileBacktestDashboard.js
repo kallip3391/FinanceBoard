@@ -249,7 +249,7 @@ export default function MobileBacktestDashboard({
     preFocusListScrollRef.current = portfolioListRef.current?.scrollTop || 0;
   };
 
-  const handleTopInputFocus = (e) => {
+  const handleTopInputFocus = () => {
     if (blurUnlockTimerRef.current) {
       clearTimeout(blurUnlockTimerRef.current);
       blurUnlockTimerRef.current = null;
@@ -261,12 +261,8 @@ export default function MobileBacktestDashboard({
       isTopInputLockedRef.current = true;
     }
 
-    const el = e.currentTarget;
-    el.select?.();
-    requestAnimationFrame(() => el.select?.());
-
     pinTimersRef.current.forEach((id) => clearTimeout(id));
-    pinTimersRef.current = [0, 24, 70, 150, 280].map((delay) =>
+    pinTimersRef.current = [0, 16, 48, 120].map((delay) =>
       setTimeout(() => {
         if (isTopInputLockedRef.current) pinScrollPosition();
       }, delay)
@@ -768,11 +764,6 @@ export default function MobileBacktestDashboard({
                                 onFocus={handleTopInputFocus}
                                 onBlur={handleTopInputBlur}
                                 onKeyDown={handleAmountKeyDown}
-                                onClick={(e) => {
-                                  const el = e.currentTarget;
-                                  el.select?.();
-                                  requestAnimationFrame(() => el.select?.());
-                                }}
                                 onChange={(e) => updateWeight(idx, e.target.value)}
                                 className={`mobile-compact-input w-[38px] py-0.5 px-1 text-center text-[13px] font-black rounded-lg border-2 tabular-nums focus:outline-hidden [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
                                   isDom
@@ -826,7 +817,6 @@ export default function MobileBacktestDashboard({
                         onTouchStart={capturePreFocusScroll}
                         onMouseDown={capturePreFocusScroll}
                         onFocus={handleTopInputFocus}
-                        onClick={(e) => e.target.select?.()}
                         onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
                         onChange={(e) => {
@@ -859,7 +849,6 @@ export default function MobileBacktestDashboard({
                         onTouchStart={capturePreFocusScroll}
                         onMouseDown={capturePreFocusScroll}
                         onFocus={handleTopInputFocus}
-                        onClick={(e) => e.target.select?.()}
                         onBlur={handleTopInputBlur}
                         onKeyDown={handleAmountKeyDown}
                         onChange={(e) => {
