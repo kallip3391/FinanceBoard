@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import Link from "next/link";
+import { useAppNavigation } from "@/contexts/NavigationContext";
 import { useAnimatedDataModal } from "@/hooks/useAnimatedModal";
 import {
   Search,
@@ -179,6 +179,7 @@ export default function MobileVolatilityDashboard({
   staticBellCurveSvg,
   isMounted
 }) {
+  const { navigate } = useAppNavigation();
   // 0: 요약 지표, 1: 주가 · 밴드, 2: 정규분포
   const [activeSlide, setActiveSlide] = useState(0);
   const [tappedBarIdx, setTappedBarIdx] = useState(null);
@@ -374,14 +375,15 @@ export default function MobileVolatilityDashboard({
           </div>
 
           <div className="flex items-center gap-1 shrink-0 ml-2">
-            <Link
-              href="/backtest"
+            <button
+              type="button"
+              onClick={() => navigate("/backtest")}
               className="p-1 text-slate-600 hover:text-slate-900 active:scale-90 transition-all cursor-pointer"
               aria-label="백테스트로 이동"
               title="백테스트로 이동"
             >
               <ChevronLeft size={18} strokeWidth={2.5} />
-            </Link>
+            </button>
             <span className="text-[14px] font-black text-slate-800 tracking-tight min-w-[46px] text-center select-none">
               표준편차
             </span>

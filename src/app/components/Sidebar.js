@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
+import { useAppNavigation } from "@/contexts/NavigationContext";
 import { LayoutDashboard, List, TrendingUp, X, ChevronDown, ChevronRight, Sprout, ArrowLeftRight, Coins, Briefcase, Activity, LineChart, Layers, Compass } from "lucide-react";
 
 export default function Sidebar({ isOpen, onClose }) {
-  const pathname = usePathname();
+  const { activePath: pathname, navigate } = useAppNavigation();
   const [isTransactionsOpen, setIsTransactionsOpen] = useState(false);
   const [isSettlementOpen, setIsSettlementOpen] = useState(false);
   const [isAnalysisOpen, setIsAnalysisOpen] = useState(false);
@@ -114,11 +113,14 @@ export default function Sidebar({ isOpen, onClose }) {
                       {link.sublinks.map((sub) => {
                         const isSubActive = pathname === sub.href;
                         return (
-                          <Link
-                            href={sub.href}
+                          <button
+                            type="button"
                             key={sub.name}
-                            onClick={onClose}
-                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-200 ${
+                            onClick={() => {
+                              navigate(sub.href);
+                              onClose?.();
+                            }}
+                            className={`w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-200 cursor-pointer ${
                               isSubActive
                                 ? "text-brand font-bold bg-brand/5"
                                 : "text-slate-500 hover:text-brand"
@@ -126,7 +128,7 @@ export default function Sidebar({ isOpen, onClose }) {
                           >
                             {sub.icon}
                             {sub.name}
-                          </Link>
+                          </button>
                         );
                       })}
                     </div>
@@ -137,11 +139,14 @@ export default function Sidebar({ isOpen, onClose }) {
 
             const isActive = pathname === link.href;
             return (
-              <Link
-                href={link.href}
+              <button
+                type="button"
                 key={link.name}
-                onClick={onClose}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
+                onClick={() => {
+                  navigate(link.href);
+                  onClose?.();
+                }}
+                className={`w-full text-left flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 cursor-pointer ${
                   isActive
                     ? "bg-brand text-white shadow-md shadow-brand/30"
                     : "text-slate-600 hover:bg-slate-50 hover:text-brand-dark"
@@ -149,7 +154,7 @@ export default function Sidebar({ isOpen, onClose }) {
               >
                 {link.icon}
                 <span className="font-medium">{link.name}</span>
-              </Link>
+              </button>
             );
           })}
         </nav>

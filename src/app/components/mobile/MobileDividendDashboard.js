@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
 import Image from "next/image";
+import { useAppNavigation } from "@/contexts/NavigationContext";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
@@ -612,6 +612,7 @@ export default function MobileDividendDashboard({
   formatCurrency,
   initialTab = 'dividends'
 }) {
+  const { navigate } = useAppNavigation();
   const [selectedMonthModal, setSelectedMonthModal] = useState(null);
   const { data: monthModalData, isOpen: isMonthModalOpen, isClosing: isMonthClosing } = useAnimatedDataModal(selectedMonthModal);
   const { dividendTransactions } = useAssets();
@@ -954,14 +955,15 @@ export default function MobileDividendDashboard({
               {/* 우측 상단: < 배당 > / < 매매 > 화면 전환 버튼 (거래내역과 동일하게 Link로 실제 페이지 이동 지원) */}
               <div className="flex items-center gap-1">
                 {settlementTab === 'trades' ? (
-                  <Link
-                    href="/dividends"
+                  <button
+                    type="button"
+                    onClick={() => navigate("/dividends")}
                     className="p-1 text-slate-600 hover:text-slate-900 active:scale-90 transition-all cursor-pointer"
                     aria-label="배당금 현황으로 이동"
                     title="배당금 현황으로 이동"
                   >
                     <ChevronLeft size={18} strokeWidth={2.5} />
-                  </Link>
+                  </button>
                 ) : (
                   <button
                     disabled
@@ -978,14 +980,15 @@ export default function MobileDividendDashboard({
                 </span>
 
                 {settlementTab === 'dividends' ? (
-                  <Link
-                    href="/trades"
+                  <button
+                    type="button"
+                    onClick={() => navigate("/trades")}
                     className="p-1 text-slate-600 hover:text-slate-900 active:scale-90 transition-all cursor-pointer"
                     aria-label="매매손익 현황으로 이동"
                     title="매매손익 현황으로 이동"
                   >
                     <ChevronRight size={18} strokeWidth={2.5} />
-                  </Link>
+                  </button>
                 ) : (
                   <button
                     disabled

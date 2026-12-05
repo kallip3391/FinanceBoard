@@ -277,7 +277,7 @@ export function AuthProvider({ children }) {
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/holdings`
+        redirectTo: window.location.origin
       }
     });
   };

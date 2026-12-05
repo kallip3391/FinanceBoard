@@ -1,16 +1,16 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { usePathname } from "next/navigation";
 import Sidebar from "./Sidebar";
 import TopNav from "./TopNav";
 import MobileBottomNav from "./mobile/MobileBottomNav";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { AssetProvider } from "@/contexts/AssetContext";
+import { NavigationProvider, useAppNavigation, ALLOWED_APP_PATHS } from "@/contexts/NavigationContext";
 
 function LayoutShell({ children }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const pathname = usePathname();
+  const { activePath } = useAppNavigation();
 
   const toggleSidebar = useCallback(() => setIsSidebarOpen((prev) => !prev), []);
   const closeSidebar = useCallback(() => setIsSidebarOpen(false), []);
@@ -19,17 +19,7 @@ function LayoutShell({ children }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
-        const authorizedPaths = [
-          "/holdings",
-          "/transactions/trading",
-          "/transactions/dividends",
-          "/dividends",
-          "/trades",
-          "/volatility",
-          "/backtest",
-          "/risk-return",
-        ];
-        if (!authorizedPaths.includes(pathname)) return;
+        if (!ALLOWED_APP_PATHS.includes(activePath)) return;
         const fixedElements = document.querySelectorAll(".fixed.inset-0");
         const hasOpenModal = Array.from(fixedElements).some((el) => {
           const zIndex = window.getComputedStyle(el).zIndex;
@@ -44,7 +34,7 @@ function LayoutShell({ children }) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [pathname]);
+  }, [activePath]);
 
   // 모바일 가상 키보드 닫힘 시 뷰포트 스크롤 복원 (바닥 화면 밀림/처짐 방지)
   useEffect(() => {
@@ -114,10 +104,12 @@ function LayoutShell({ children }) {
 
 export default function ClientLayout({ children }) {
   return (
-    <AuthProvider>
-      <AssetProvider>
-        <LayoutShell>{children}</LayoutShell>
-      </AssetProvider>
-    </AuthProvider>
+    <NavigationProvider>
+      <AuthProvider>
+        <AssetProvider>
+          <LayoutShell>{children}</LayoutShell>
+        </AssetProvider>
+      </AuthProvider>
+    </NavigationProvider>
   );
 }
