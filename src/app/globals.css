@@ -152,11 +152,19 @@
   }
 
   .animate-header-switch {
-    animation: headerSwitch 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: headerSwitch 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-header-switch-alt {
+    animation: headerSwitchAlt 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   .animate-metric-pop {
     animation: metricPop 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-metric-pop-alt {
+    animation: metricPopAlt 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
   
   .animate-card-entrance {
@@ -166,6 +174,28 @@
   .animate-bell-curve-draw {
     stroke-dasharray: 1;
     animation: bellCurveDraw 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+  }
+
+  .animate-rr-curve-draw {
+    stroke-dasharray: 1;
+    animation: bellCurveDraw 0.45s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+  }
+
+  .animate-rr-dot-enter {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: rrDotEnter 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes rrDotEnter {
+    0% {
+      opacity: 0;
+      transform: scale(0.45);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
 
   @keyframes bellCurveDraw {
@@ -358,7 +388,33 @@
   }
 }
 
+@keyframes headerSwitchAlt {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes metricPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(2px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04) translateY(-0.5px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes metricPopAlt {
   0% {
     opacity: 0;
     transform: scale(0.9) translateY(2px);

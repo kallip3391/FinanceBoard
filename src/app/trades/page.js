@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import Image from "next/image";
 import {
   Briefcase,
   Search,
@@ -79,15 +80,17 @@ const StockLogo = React.memo(function StockLogo({ code, name, isKRW }) {
 
   return (
     <div className="w-9 h-9 rounded-xl shrink-0 overflow-hidden flex items-center justify-center bg-slate-100/60 shadow-2xs">
-      <img
+      <Image
         src={logoUrl}
         alt={name || cleanCode}
+        width={36}
+        height={36}
+        unoptimized
         onError={() => {
           if (logoUrl) failedImageUrls.add(logoUrl);
           setHasError(true);
         }}
         className="w-full h-full object-cover rounded-xl"
-        loading="lazy"
       />
     </div>
   );
@@ -436,6 +439,9 @@ const normalizeTradeItem = (row) => {
 
   const buyCostKRW = avgBuyPrice * quantity;
   const buyCostForeign = foreignAvgBuyPrice * quantity;
+  const lastSellDate = String(
+    row['최근매도일'] || row['매도일'] || row.last_sell_date || row.sell_date || ''
+  ).slice(0, 10);
 
   return {
     raw: row,
@@ -448,6 +454,7 @@ const normalizeTradeItem = (row) => {
     txType,
     isOther,
     transaction_type: txType,
+    lastSellDate,
 
     // 원화
     avgBuyPrice,
@@ -474,6 +481,7 @@ const normalizeTradeItem = (row) => {
 };
 
 const SORT_OPTIONS = [
+  { value: "sellDate_desc", label: "최근 매도일순" },
   { value: "totalProfit_desc", label: "총실현손익 높은순" },
   { value: "totalProfit_asc", label: "총실현손익 낮은순" },
   { value: "rate_desc", label: "총수익률 높은순" },
@@ -486,12 +494,13 @@ export default function TradesPnLPage() {
 
   // 모바일 렌더링에 필요한 더미/기본 데이터
   const [closedTrades, setClosedTrades] = useState([]);
+  const [sellDateMap, setSellDateMap] = useState({ byCode: {}, byName: {} });
   const [isLoading, setIsLoading] = useState(true);
 
   // 검색 & 필터 상태
   const [searchQuery, setSearchQuery] = useState("");
   const [currencyFilter, setCurrencyFilter] = useState("ALL"); // ALL, KRW, OVERSEAS, OTHER
-  const [sortBy, setSortBy] = useState("totalProfit_desc"); // totalProfit_desc, totalProfit_asc, rate_desc, rate_asc, name_asc
+  const [sortBy, setSortBy] = useState("sellDate_desc"); // sellDate_desc, totalProfit_desc, totalProfit_asc, rate_desc, rate_asc, name_asc
   const [isSortDropdownOpen, setIsSortDropdownOpen] = useState(false);
   const sortDropdownRef = useRef(null);
 
@@ -555,8 +564,26 @@ export default function TradesPnLPage() {
           return;
         }
 
-        const data = await TransactionManager.getClosedTradesPnL();
+        const [data, txList] = await Promise.all([
+          TransactionManager.getClosedTradesPnL(),
+          TransactionManager.getTransactions().catch(() => [])
+        ]);
+
+        const byCode = {};
+        const byName = {};
+        (txList || []).forEach((tx) => {
+          const tType = String(tx.trade_type || tx.type || '').toUpperCase();
+          if (tType !== 'SELL' && tx.trade_type !== '매도' && tx.type !== '매도') return;
+          const dateStr = String(tx.date || '').slice(0, 10);
+          if (!dateStr) return;
+          const code = String(tx.security?.code || tx.stock_code || '').trim();
+          const name = String(tx.security?.name || tx.stock_name || '').trim();
+          if (code && (!byCode[code] || dateStr > byCode[code])) byCode[code] = dateStr;
+          if (name && (!byName[name] || dateStr > byName[name])) byName[name] = dateStr;
+        });
+
         if (isMounted) {
+          setSellDateMap({ byCode, byName });
           if (data && data.length > 0) {
             setClosedTrades(data);
           } else {
@@ -581,8 +608,14 @@ export default function TradesPnLPage() {
 
   // 전체 정규화 리스트
   const allTradesList = useMemo(() => {
-    return closedTrades.map(normalizeTradeItem).filter(Boolean);
-  }, [closedTrades]);
+    return closedTrades
+      .map(normalizeTradeItem)
+      .filter(Boolean)
+      .map((item) => ({
+        ...item,
+        lastSellDate: item.lastSellDate || sellDateMap.byCode[item.code] || sellDateMap.byName[item.name] || ''
+      }));
+  }, [closedTrades, sellDateMap]);
 
   // 상단 요약 통계 (전체 / 국내 / 해외 / 기타 탭 연동)
   const summary = useMemo(() => {
@@ -666,6 +699,11 @@ export default function TradesPnLPage() {
 
     // 정렬
     list.sort((a, b) => {
+      if (sortBy === "sellDate_desc") {
+        const cmp = (b.lastSellDate || "").localeCompare(a.lastSellDate || "");
+        if (cmp !== 0) return cmp;
+        return b.totalRealizedProfit - a.totalRealizedProfit;
+      }
       if (sortBy === "totalProfit_desc") return b.totalRealizedProfit - a.totalRealizedProfit;
       if (sortBy === "totalProfit_asc") return a.totalRealizedProfit - b.totalRealizedProfit;
       if (sortBy === "rate_desc") return b.realizedRate - a.realizedRate;

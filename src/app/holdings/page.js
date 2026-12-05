@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, useSyncExternalStore, memo } from "react";
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore, useCallback, memo } from "react";
+import Image from "next/image";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAssets } from "@/contexts/AssetContext";
 import {
@@ -102,15 +103,17 @@ const StockLogo = memo(function StockLogo({ code, name, isKRW }) {
 
   return (
     <div className="w-9 h-9 rounded-lg shrink-0 overflow-hidden flex items-center justify-center bg-slate-100/60">
-      <img
+      <Image
         src={logoUrl}
         alt={name || cleanCode}
+        width={36}
+        height={36}
+        unoptimized
         onError={() => {
           if (logoUrl) failedImageUrls.add(logoUrl);
           setHasError(true);
         }}
         className="w-full h-full object-cover rounded-lg"
-        loading="lazy"
       />
     </div>
   );
@@ -710,14 +713,14 @@ export default function HoldingsPage() {
     }
   };
 
-  const handleCloseGoalModal = () => {
+  const handleCloseGoalModal = useCallback(() => {
     if (isGoalModalClosing) return;
     setIsGoalModalClosing(true);
     setTimeout(() => {
       setIsGoalModalOpen(false);
       setIsGoalModalClosing(false);
     }, 200);
-  };
+  }, [isGoalModalClosing]);
 
   // 목표 금액 변경 모달 ESC 키 닫기 감지
   useEffect(() => {
@@ -730,7 +733,7 @@ export default function HoldingsPage() {
     };
     window.addEventListener("keydown", handleModalKeyDown);
     return () => window.removeEventListener("keydown", handleModalKeyDown);
-  }, [isGoalModalOpen, isGoalModalClosing]);
+  }, [isGoalModalOpen, handleCloseGoalModal]);
 
   const handleSaveGoal = (val) => {
     const raw = typeof val === 'string' ? val.replace(/[^0-9]/g, '') : val;

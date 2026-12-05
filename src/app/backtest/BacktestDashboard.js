@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, useEffect, useRef, useMemo } from "react";
+import { memo, useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -84,21 +84,24 @@ function AnimatedRollingNumber({
   const isFirstMountRef = useRef(true);
 
   // 값 포맷터 헬퍼
-  const format = (val) => {
-    if (val == null || isNaN(val)) return emptyText;
-    if (formatFn) return formatFn(val);
-    let formattedNum = "";
-    if (decimals > 0) {
-      formattedNum = val.toLocaleString(undefined, {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals
-      });
-    } else {
-      formattedNum = Math.round(val).toLocaleString();
-    }
-    const sign = showSign && val > 0 ? "+" : "";
-    return `${sign}${prefix}${formattedNum}${suffix}`;
-  };
+  const format = useCallback(
+    (val) => {
+      if (val == null || isNaN(val)) return emptyText;
+      if (formatFn) return formatFn(val);
+      let formattedNum = "";
+      if (decimals > 0) {
+        formattedNum = val.toLocaleString(undefined, {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals
+        });
+      } else {
+        formattedNum = Math.round(val).toLocaleString();
+      }
+      const sign = showSign && val > 0 ? "+" : "";
+      return `${sign}${prefix}${formattedNum}${suffix}`;
+    },
+    [emptyText, formatFn, decimals, showSign, prefix, suffix]
+  );
 
   useEffect(() => {
     if (value == null || isNaN(value)) {
@@ -152,7 +155,7 @@ function AnimatedRollingNumber({
     return () => {
       if (animationFrame) cancelAnimationFrame(animationFrame);
     };
-  }, [value, duration]);
+  }, [value, duration, animateOnMount, emptyText, format]);
 
   const initialNum = value != null && !isNaN(value) ? (animateOnMount ? 0 : Number(value)) : null;
   return <span ref={spanRef}>{format(initialNum)}</span>;

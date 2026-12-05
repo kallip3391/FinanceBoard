@@ -20,7 +20,11 @@ async function fetchYahooHistory(symbol, range = '5y') {
   const hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
   for (const host of hosts) {
     try {
-      const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`;
+      const query =
+        range === 'max'
+          ? `period1=0&period2=${Math.floor(Date.now() / 1000)}&interval=1d`
+          : `range=${range}&interval=1d`;
+      const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`;
       const res = await fetch(url, { headers: standardHeaders, signal: AbortSignal.timeout(5000), next: { revalidate: 3600 } });
       if (!res.ok) continue;
       const json = await res.json();
@@ -194,7 +198,7 @@ export async function POST(request) {
             if (altHist && altHist.size >= 50) hist = altHist;
           }
           if (!hist || hist.size < 50) {
-            const naverCount = period === '10y' || period === 'max' ? 2800 : 1500;
+            const naverCount = period === 'max' ? 5000 : period === '10y' ? 2800 : 1500;
             const naverHist = await fetchNaverDomesticHistory(sym, naverCount);
             if (naverHist && naverHist.size > (hist?.size || 0)) {
               hist = naverHist;
@@ -410,15 +414,26 @@ export async function POST(request) {
     let prevPortVal = initialAmount;
     let prevSpyVal = initialAmount;
     let prevQqqVal = initialAmount;
+    let twrPort = 1;
+    let twrSpy = 1;
+    let twrQqq = 1;
 
-    // 연도별 수익률 추적용
+    // 연도별 순수 시간가중수익률(TWR) 추적용
     const yearStats = {};
 
     candidateDates.forEach((date, dayIdx) => {
       const currentYear = date.slice(0, 4);
       if (!yearStats[currentYear]) {
-        yearStats[currentYear] = { startPort: 0, endPort: 0, startSpy: 0, endSpy: 0, startQqq: 0, endQqq: 0 };
+        yearStats[currentYear] = {
+          startTwrPort: twrPort,
+          endTwrPort: twrPort,
+          startTwrSpy: twrSpy,
+          endTwrSpy: twrSpy,
+          startTwrQqq: twrQqq,
+          endTwrQqq: twrQqq
+        };
       }
+      let cashFlowToday = 0;
 
       // 시세 및 환율 Forward-Fill 갱신 (오늘 시장이 열렸으면 새 가격, 휴일이면 직전 유효 종가 유지)
       if (fxMap.has(date) && fxMap.get(date) > 0) {
@@ -444,6 +459,7 @@ export async function POST(request) {
       // A. 월 적립식 매수 (월이 바뀌는 첫 거래일)
       if (curMonth !== lastMonth && monthlyContribution > 0) {
         currentInvested += monthlyContribution;
+        cashFlowToday = monthlyContribution;
 
         portfolio.forEach(p => {
           const price = activePrices[p.symbol];
@@ -546,25 +562,26 @@ export async function POST(request) {
       const qqqDD = peakQqq > 0 ? ((curQqqWon - peakQqq) / peakQqq) * 100 : 0;
       if (qqqDD < maxQqqDrawdown) maxQqqDrawdown = qqqDD;
 
-      // 일별 수익률 기록
-      if (dayIdx > 0) {
-        portfolioDailyReturns.push((totalPortfolioWon - prevPortVal) / prevPortVal);
-        spyDailyReturns.push((curSpyWon - prevSpyVal) / prevSpyVal);
-        qqqDailyReturns.push((curQqqWon - prevQqqVal) / prevQqqVal);
+      // 일별 수익률 기록 (당일 적립금 유입분 제외 → 순수 투자 수익률)
+      if (dayIdx > 0 && prevPortVal > 0) {
+        const portDailyRet = (totalPortfolioWon - cashFlowToday - prevPortVal) / prevPortVal;
+        const spyDailyRet = prevSpyVal > 0 ? (curSpyWon - cashFlowToday - prevSpyVal) / prevSpyVal : 0;
+        const qqqDailyRet = prevQqqVal > 0 ? (curQqqWon - cashFlowToday - prevQqqVal) / prevQqqVal : 0;
+        portfolioDailyReturns.push(portDailyRet);
+        spyDailyReturns.push(spyDailyRet);
+        qqqDailyReturns.push(qqqDailyRet);
+        twrPort *= (1 + portDailyRet);
+        twrSpy *= (1 + spyDailyRet);
+        twrQqq *= (1 + qqqDailyRet);
       }
       prevPortVal = totalPortfolioWon;
       prevSpyVal = curSpyWon;
       prevQqqVal = curQqqWon;
 
-      // 연도별 시작/끝 기록
-      if (yearStats[currentYear].startPort === 0) {
-        yearStats[currentYear].startPort = totalPortfolioWon;
-        yearStats[currentYear].startSpy = curSpyWon;
-        yearStats[currentYear].startQqq = curQqqWon;
-      }
-      yearStats[currentYear].endPort = totalPortfolioWon;
-      yearStats[currentYear].endSpy = curSpyWon;
-      yearStats[currentYear].endQqq = curQqqWon;
+      // 연도별 끝 TWR 기록
+      yearStats[currentYear].endTwrPort = twrPort;
+      yearStats[currentYear].endTwrSpy = twrSpy;
+      yearStats[currentYear].endTwrQqq = twrQqq;
 
       chartSeries.push({
         date: date.slice(2), // YY-MM-DD
@@ -666,12 +683,12 @@ export async function POST(request) {
       });
     }
 
-    // 연도별 3개 막대 수익률 비교
+    // 연도별 3개 막대 수익률 비교 (시간가중수익률 기준)
     const annualReturns = Object.keys(yearStats).map(yr => {
       const s = yearStats[yr];
-      const portRet = s.startPort > 0 ? ((s.endPort - s.startPort) / s.startPort) * 100 : 0;
-      const spyRet = s.startSpy > 0 ? ((s.endSpy - s.startSpy) / s.startSpy) * 100 : 0;
-      const qqqRet = s.startQqq > 0 ? ((s.endQqq - s.startQqq) / s.startQqq) * 100 : 0;
+      const portRet = s.startTwrPort > 0 ? ((s.endTwrPort / s.startTwrPort) - 1) * 100 : 0;
+      const spyRet = s.startTwrSpy > 0 ? ((s.endTwrSpy / s.startTwrSpy) - 1) * 100 : 0;
+      const qqqRet = s.startTwrQqq > 0 ? ((s.endTwrQqq / s.startTwrQqq) - 1) * 100 : 0;
 
       return {
         year: yr,

@@ -12,7 +12,9 @@ import {
   X,
   AlertCircle,
   Sliders,
-  BarChart2
+  BarChart2,
+  ScatterChart,
+  Table2
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAnimatedModal, useAnimatedDataModal } from "@/hooks/useAnimatedModal";
@@ -33,6 +35,200 @@ const PAIR_COLOR_PALETTE = [
   "#ec4899",
   "#06b6d4"
 ];
+
+function AnimatedRollingNumber({
+  value,
+  duration = 450,
+  delay = 0,
+  decimals = 0,
+  showSign = false,
+  suffix = "",
+  emptyText = "-",
+  animateOnMount = true,
+  useGrouping = true
+}) {
+  const spanRef = useRef(null);
+  const hasVal = value != null && !Number.isNaN(Number(value));
+  const prevValueRef = useRef(animateOnMount ? 0 : (hasVal ? Number(value) : null));
+  const isFirstMountRef = useRef(true);
+
+  const format = useCallback(
+    (val) => {
+      if (val == null || Number.isNaN(Number(val))) return emptyText;
+      const num = Number(val);
+      let formattedNum = "";
+      if (decimals > 0) {
+        formattedNum = useGrouping
+          ? num.toLocaleString(undefined, {
+              minimumFractionDigits: decimals,
+              maximumFractionDigits: decimals
+            })
+          : num.toFixed(decimals);
+      } else {
+        const rounded = Math.round(num);
+        formattedNum = useGrouping ? rounded.toLocaleString() : String(rounded);
+      }
+      const sign = showSign && num > 0 ? "+" : "";
+      return `${sign}${formattedNum}${suffix}`;
+    },
+    [decimals, showSign, suffix, emptyText, useGrouping]
+  );
+
+  useEffect(() => {
+    if (value == null || Number.isNaN(Number(value))) {
+      if (spanRef.current) spanRef.current.textContent = emptyText;
+      prevValueRef.current = null;
+      return;
+    }
+
+    const endVal = Number(value);
+
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      if (!animateOnMount) {
+        if (spanRef.current) spanRef.current.textContent = format(endVal);
+        prevValueRef.current = endVal;
+        return;
+      }
+      prevValueRef.current = 0;
+    }
+
+    const startVal = prevValueRef.current != null ? prevValueRef.current : endVal;
+    if (startVal === endVal) {
+      if (spanRef.current) spanRef.current.textContent = format(endVal);
+      return;
+    }
+
+    let startTime = null;
+    let animationFrame = null;
+    let delayTimer = null;
+
+    const startAnim = () => {
+      const step = (timestamp) => {
+        if (!startTime) startTime = timestamp;
+        const progress = Math.min((timestamp - startTime) / duration, 1);
+        const easeProgress = 1 - (1 - progress) * (1 - progress);
+        const current = startVal + (endVal - startVal) * easeProgress;
+        prevValueRef.current = current;
+
+        if (spanRef.current) {
+          spanRef.current.textContent = format(current);
+        }
+
+        if (progress < 1) {
+          animationFrame = requestAnimationFrame(step);
+        } else {
+          if (spanRef.current) spanRef.current.textContent = format(endVal);
+          prevValueRef.current = endVal;
+        }
+      };
+      animationFrame = requestAnimationFrame(step);
+    };
+
+    if (delay > 0) {
+      if (spanRef.current) spanRef.current.textContent = format(startVal);
+      delayTimer = setTimeout(startAnim, delay);
+    } else {
+      startAnim();
+    }
+
+    return () => {
+      if (delayTimer) clearTimeout(delayTimer);
+      if (animationFrame) cancelAnimationFrame(animationFrame);
+    };
+  }, [value, duration, delay, animateOnMount, emptyText, format]);
+
+  const initialNum = hasVal ? (animateOnMount ? 0 : Number(value)) : null;
+  return <span ref={spanRef}>{format(initialNum)}</span>;
+}
+
+const parseDateToDayIdx = (dateStr) => {
+  if (!dateStr || typeof dateStr !== "string") return null;
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return null;
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  if (!y || !m || !d) return null;
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+};
+
+const formatDayIdxToDate = (dayIdx) => {
+  if (dayIdx == null || Number.isNaN(dayIdx)) return "-";
+  const dt = new Date(Math.round(dayIdx) * 86400000);
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(dt.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
+function AnimatedRollingDate({ value, duration = 450, delay = 0, emptyText = "-" }) {
+  const spanRef = useRef(null);
+  const endDayIdx = parseDateToDayIdx(value);
+  const prevDayRef = useRef(endDayIdx != null ? endDayIdx - 365 : null);
+  const isFirstMountRef = useRef(true);
+
+  useEffect(() => {
+    const targetIdx = parseDateToDayIdx(value);
+    if (targetIdx == null) {
+      if (spanRef.current) spanRef.current.textContent = value || emptyText;
+      prevDayRef.current = null;
+      return;
+    }
+
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      prevDayRef.current = targetIdx - 365;
+    }
+
+    const startIdx = prevDayRef.current != null ? prevDayRef.current : targetIdx;
+    if (startIdx === targetIdx) {
+      if (spanRef.current) spanRef.current.textContent = formatDayIdxToDate(targetIdx);
+      return;
+    }
+
+    let startTime = null;
+    let animationFrame = null;
+    let delayTimer = null;
+
+    const startAnim = () => {
+      const step = (timestamp) => {
+        if (!startTime) startTime = timestamp;
+        const progress = Math.min((timestamp - startTime) / duration, 1);
+        const easeProgress = 1 - (1 - progress) * (1 - progress);
+        const current = startIdx + (targetIdx - startIdx) * easeProgress;
+        prevDayRef.current = current;
+
+        if (spanRef.current) {
+          spanRef.current.textContent = formatDayIdxToDate(current);
+        }
+
+        if (progress < 1) {
+          animationFrame = requestAnimationFrame(step);
+        } else {
+          if (spanRef.current) spanRef.current.textContent = value;
+          prevDayRef.current = targetIdx;
+        }
+      };
+      animationFrame = requestAnimationFrame(step);
+    };
+
+    if (delay > 0) {
+      if (spanRef.current) spanRef.current.textContent = formatDayIdxToDate(startIdx);
+      delayTimer = setTimeout(startAnim, delay);
+    } else {
+      startAnim();
+    }
+
+    return () => {
+      if (delayTimer) clearTimeout(delayTimer);
+      if (animationFrame) cancelAnimationFrame(animationFrame);
+    };
+  }, [value, duration, delay, emptyText]);
+
+  const initialText = endDayIdx != null ? formatDayIdxToDate(endDayIdx - 365) : (value || emptyText);
+  return <span ref={spanRef}>{initialText}</span>;
+}
 
 const isDomesticItem = (item) =>
   item.currency === "KRW" ||
@@ -321,7 +517,8 @@ function RiskReturnScatterChart({
   selectedIdx,
   onSelectIdx,
   hiddenTargetIndices = new Set(),
-  hiddenPairKeys = []
+  hiddenPairKeys = [],
+  targetCodes = []
 }) {
   const [hoveredDot, setHoveredDot] = useState(null);
 
@@ -356,10 +553,10 @@ function RiskReturnScatterChart({
 
     const W = 960;
     const H = 475;
-    const padL = 54;
+    const padL = 64;
     const padR = 20;
     const padT = 14;
-    const padB = 48;
+    const padB = 38;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -388,11 +585,6 @@ function RiskReturnScatterChart({
   if (!data || !chartGeometry) return null;
 
   const { W, H, padL, padT, plotW, plotH, px, py, xTicks, yTicks, getXVal } = chartGeometry;
-  // 4사분면 절대 고정 기준선 (수익률 10% · 변동성 15% / MDD 20%)
-  const originXVal = xMode === "vol" ? 15 : 20;
-  const originYVal = 10;
-  const baseX = Math.min(padL + plotW, Math.max(padL, px(originXVal)));
-  const baseY = Math.min(padT + plotH, Math.max(padT, py(originYVal)));
 
   const allPairKeys = [];
   const allPairKeySet = new Set();
@@ -413,13 +605,17 @@ function RiskReturnScatterChart({
 
   const pairGroups = [];
   const pairMap = new Map();
-  visibleIndexedRows.forEach(({ row }) => {
+  data.mixRows.forEach((row) => {
     const key = row.pairKey || "1-2";
+    const rowVisible =
+      !(row.pairIndices || []).some((i) => hiddenTargetIndices.has(i)) &&
+      !hiddenPairKeys.includes(key);
     if (!pairMap.has(key)) {
       const group = {
         pairKey: key,
         pairLabel: row.pairLabel || key,
         color: pairColorByKey[key] || "#0284c7",
+        isVisible: rowVisible,
         points: []
       };
       pairMap.set(key, group);
@@ -435,6 +631,17 @@ function RiskReturnScatterChart({
   const seenSingleAssets = new Set();
   const singleAssetPillOrigIndices = new Set();
   if (isMultiPair) {
+    // 1순위: a-b 조합의 시작점(a = 100%, w1 === 100) 기준으로 1개만 표시
+    visibleIndexedRows.forEach(({ row, origIdx }) => {
+      if (row.w1 === 100 && row.pairIndices?.length >= 2) {
+        const idx100 = row.pairIndices[0];
+        if (!seenSingleAssets.has(idx100)) {
+          seenSingleAssets.add(idx100);
+          singleAssetPillOrigIndices.add(origIdx);
+        }
+      }
+    });
+    // 2순위: 해당 조합이 체크 해제된 경우, 표시 중인 다른 조합의 100% 지점으로 폴백
     visibleIndexedRows.forEach(({ row, origIdx }) => {
       const idx100 = row.weights?.findIndex((w) => w === 100) ?? -1;
       if (idx100 >= 0 && !seenSingleAssets.has(idx100)) {
@@ -444,10 +651,110 @@ function RiskReturnScatterChart({
     });
   }
 
+  const visibleCurveSamples = [];
+  pairCurves.forEach((g) => {
+    if (!g.isVisible) return;
+    for (let i = 0; i < g.points.length; i += 1) {
+      const p1 = g.points[i];
+      visibleCurveSamples.push(p1);
+      if (i < g.points.length - 1) {
+        const p2 = g.points[i + 1];
+        visibleCurveSamples.push({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 });
+      }
+    }
+  });
+
+  const placedPillRects = [];
+
+  const getNonOverlappingPillPos = (cx, cy, pillW, pillH = 17) => {
+    const gap = 12;
+    const dGap = 9;
+    const candidates = [
+      { x: cx - pillW / 2, y: cy - gap - pillH, bias: 2 }, // 상
+      { x: cx - pillW / 2, y: cy + gap, bias: 1.5 }, // 하
+      { x: cx - gap - pillW, y: cy - pillH / 2, bias: 1 }, // 좌
+      { x: cx + gap, y: cy - pillH / 2, bias: 1 }, // 우
+      { x: cx - dGap - pillW, y: cy - dGap - pillH, bias: 0.5 }, // 좌상
+      { x: cx + dGap, y: cy - dGap - pillH, bias: 0.5 }, // 우상
+      { x: cx - dGap - pillW, y: cy + dGap, bias: 0.3 }, // 좌하
+      { x: cx + dGap, y: cy + dGap, bias: 0.3 } // 우하
+    ];
+
+    let best = candidates[0];
+    let bestScore = -Infinity;
+
+    candidates.forEach((cand) => {
+      const rx = cand.x;
+      const ry = cand.y;
+      const inBounds =
+        rx >= padL + 4 &&
+        rx + pillW <= padL + plotW - 4 &&
+        ry >= padT + 4 &&
+        ry + pillH <= padT + plotH - 4;
+      if (!inBounds) {
+        if (-10000 > bestScore) {
+          bestScore = -10000;
+          best = cand;
+        }
+        return;
+      }
+
+      // 모서리 4사분면 배지 영역과 겹치면 감점
+      const inTopBadge = ry < padT + 34 && (rx < padL + 102 || rx + pillW > padL + plotW - 102);
+      const inBottomBadge = ry + pillH > padT + plotH - 34 && (rx < padL + 102 || rx + pillW > padL + plotW - 102);
+      const badgePenalty = inTopBadge || inBottomBadge ? 24 : 0;
+
+      // 이미 배치된 다른 라벨 배지와 겹치면 큰 감점
+      let pillOverlapPenalty = 0;
+      for (let k = 0; k < placedPillRects.length; k += 1) {
+        const pr = placedPillRects[k];
+        const overlapX = rx < pr.x + pr.w + 4 && rx + pillW + 4 > pr.x;
+        const overlapY = ry < pr.y + pr.h + 4 && ry + pillH + 4 > pr.y;
+        if (overlapX && overlapY) {
+          pillOverlapPenalty += 80;
+        }
+      }
+
+      // 배지 박스에서 가장 가까운 선분 샘플까지의 거리 계산
+      const samplePts = [
+        { x: rx + pillW / 2, y: ry + pillH / 2 },
+        { x: rx + 3, y: ry + 3 },
+        { x: rx + pillW - 3, y: ry + 3 },
+        { x: rx + 3, y: ry + pillH - 3 },
+        { x: rx + pillW - 3, y: ry + pillH - 3 }
+      ];
+
+      let minDist = Infinity;
+      for (let i = 0; i < visibleCurveSamples.length; i += 1) {
+        const sp = visibleCurveSamples[i];
+        // 자기 자신 점은 제외
+        if (Math.hypot(sp.x - cx, sp.y - cy) < 2) continue;
+        for (let j = 0; j < samplePts.length; j += 1) {
+          const d = Math.hypot(sp.x - samplePts[j].x, sp.y - samplePts[j].y);
+          if (d < minDist) minDist = d;
+        }
+      }
+
+      const score = (Number.isFinite(minDist) ? Math.min(minDist, 45) : 45) + cand.bias - badgePenalty - pillOverlapPenalty;
+      if (score > bestScore) {
+        bestScore = score;
+        best = cand;
+      }
+    });
+
+    const finalPos = {
+      x: Math.min(padL + plotW - pillW - 4, Math.max(padL + 4, best.x)),
+      y: Math.min(padT + plotH - pillH - 4, Math.max(padT + 4, best.y))
+    };
+    placedPillRects.push({ x: finalPos.x, y: finalPos.y, w: pillW, h: pillH });
+    return finalPos;
+  };
+
   const isSelectedVisible = visibleIndexedRows.some((item) => item.origIdx === selectedIdx);
   const activeRow = isSelectedVisible ? data.mixRows[selectedIdx] : null;
   const activeX = activeRow ? px(getXVal(activeRow)) : null;
   const activeY = activeRow ? py(activeRow.cagr) : null;
+  const activeColor = activeRow ? (pairColorByKey[activeRow.pairKey || "1-2"] || "#0284c7") : "#0284c7";
 
   return (
     <div className="relative w-full flex-1 min-h-0 flex items-center justify-center">
@@ -469,13 +776,9 @@ function RiskReturnScatterChart({
           </filter>
         </defs>
 
-        {/* 플롯 배경 카드 & 4사분면 은은한 틴트 */}
+        {/* 플롯 배경 카드 */}
         <g clipPath="url(#rrPlotClip)">
           <rect x={padL} y={padT} width={plotW} height={plotH} fill="#f8fafc" />
-          <rect x={padL} y={padT} width={Math.max(0, baseX - padL)} height={Math.max(0, baseY - padT)} fill="#10b981" fillOpacity="0.065" />
-          <rect x={baseX} y={padT} width={Math.max(0, padL + plotW - baseX)} height={Math.max(0, baseY - padT)} fill="#0ea5e9" fillOpacity="0.055" />
-          <rect x={padL} y={baseY} width={Math.max(0, baseX - padL)} height={Math.max(0, padT + plotH - baseY)} fill="#94a3b8" fillOpacity="0.06" />
-          <rect x={baseX} y={baseY} width={Math.max(0, padL + plotW - baseX)} height={Math.max(0, padT + plotH - baseY)} fill="#f43f5e" fillOpacity="0.06" />
 
           {/* 격자선 */}
           {yTicks.map((val) => {
@@ -509,15 +812,11 @@ function RiskReturnScatterChart({
             );
           })}
 
-          {/* 4사분면 절대 고정 기준선 */}
-          <line x1={baseX} y1={padT} x2={baseX} y2={padT + plotH} stroke="#9333ea" strokeWidth="1.2" strokeDasharray="5 4" opacity="0.45" />
-          <line x1={padL} y1={baseY} x2={padL + plotW} y2={baseY} stroke="#9333ea" strokeWidth="1.2" strokeDasharray="5 4" opacity="0.45" />
-
           {/* 선택된 점의 축 가이드 보조선 */}
           {activeX != null && activeY != null && (
             <g opacity="0.55">
-              <line x1={activeX} y1={activeY} x2={activeX} y2={padT + plotH} stroke="#0284c7" strokeWidth="1.2" strokeDasharray="3 3" />
-              <line x1={padL} y1={activeY} x2={activeX} y2={activeY} stroke="#0284c7" strokeWidth="1.2" strokeDasharray="3 3" />
+              <line x1={activeX} y1={activeY} x2={activeX} y2={padT + plotH} stroke={activeColor} strokeWidth="1.2" strokeDasharray="3 3" />
+              <line x1={padL} y1={activeY} x2={activeX} y2={activeY} stroke={activeColor} strokeWidth="1.2" strokeDasharray="3 3" />
             </g>
           )}
         </g>
@@ -541,83 +840,145 @@ function RiskReturnScatterChart({
         </g>
 
         {/* 축 눈금 */}
-        {yTicks.map((val) => {
+        {yTicks.map((val, idx) => {
           const yy = py(val);
           return (
-            <text key={`y-${val}`} x={padL - 8} y={yy + 4} textAnchor="end" fontSize="11.5" fontWeight="600" fill="#64748b">
+            <text
+              key={`y-${xMode}-${val}`}
+              x={padL - 8}
+              y={yy + 4}
+              textAnchor="end"
+              fontSize="11.5"
+              fontWeight="600"
+              fill="#64748b"
+              className="animate-row-fade"
+              style={{ animationDelay: `${idx * 35}ms`, animationFillMode: "both" }}
+            >
               {val}%
             </text>
           );
         })}
-        {xTicks.map((val) => {
+        {xTicks.map((val, idx) => {
           const xx = px(val);
           return (
-            <text key={`x-${val}`} x={xx} y={padT + plotH + 14} textAnchor="middle" fontSize="11.5" fontWeight="600" fill="#64748b">
+            <text
+              key={`x-${xMode}-${val}`}
+              x={xx}
+              y={padT + plotH + 14}
+              textAnchor="middle"
+              fontSize="11.5"
+              fontWeight="600"
+              fill="#64748b"
+              className="animate-legend-item"
+              style={{ animationDelay: `${idx * 30}ms` }}
+            >
               {val}%
             </text>
           );
         })}
 
         {/* 축 제목 */}
-        <text x={padL + plotW / 2} y={H - 3} textAnchor="middle" fontSize="12" fontWeight="700" fill="#475569">
-          {xMode === "vol" ? "연환산 변동성 (σ %) →" : "최대낙폭 크기 (|MDD| %) →"}
+        <text
+          key={`x-title-${xMode}`}
+          x={padL + plotW / 2}
+          y={H - 6}
+          textAnchor="middle"
+          fontSize="12"
+          fontWeight="700"
+          fill="#475569"
+          className="animate-header-switch"
+          style={{ animationDelay: "50ms" }}
+        >
+          {xMode === "vol" ? "연환산 변동성 (σ %) →" : "최대낙폭 크기 (MDD %) →"}
         </text>
         <text
-          x={12}
+          key={`y-title-${xMode}`}
+          x={10}
           y={padT + plotH / 2}
           textAnchor="middle"
           dominantBaseline="central"
           fontSize="12"
           fontWeight="700"
           fill="#475569"
-          style={{ writingMode: "vertical-rl", textOrientation: "upright", letterSpacing: "0.2px" }}
+          className="animate-legend-item"
+          style={{ writingMode: "vertical-rl", textOrientation: "upright", letterSpacing: "0.2px", animationDelay: "40ms" }}
         >
           연환산<tspan fontSize="5"> </tspan>수익률
         </text>
 
         {/* 페어별 100:0 ~ 0:100 Smooth Bezier 곡선 */}
-        {!isMultiPair && visibleIndexedRows.length > 1 && (
+        {!isMultiPair && data.mixRows.length > 1 && (
           <path
+            key={`curve-single-${xMode}`}
             d={pairCurves[0]?.path || ""}
+            pathLength={1}
             fill="none"
             stroke="url(#rrCurveGrad)"
             strokeWidth="3"
             strokeLinecap="round"
             strokeLinejoin="round"
             filter="url(#rrCurveGlow)"
-            opacity="0.9"
+            className="animate-rr-curve-draw"
+            style={{
+              animationDelay: "40ms",
+              opacity: pairCurves[0]?.isVisible ? 0.9 : 0,
+              pointerEvents: "none",
+              transition: "opacity 280ms cubic-bezier(0.16, 1, 0.3, 1)"
+            }}
           />
         )}
         {isMultiPair &&
-          pairCurves.map((curve) => (
+          pairCurves.map((curve, pairIdx) => (
             <path
-              key={`curve-${curve.pairKey}`}
+              key={`curve-${curve.pairKey}-${xMode}`}
               d={curve.path}
+              pathLength={1}
               fill="none"
               stroke={curve.color}
               strokeWidth="2.4"
               strokeLinecap="round"
               strokeLinejoin="round"
-              opacity="0.78"
+              className="animate-rr-curve-draw"
+              style={{
+                animationDelay: `${40 + pairIdx * 55}ms`,
+                opacity: curve.isVisible ? 0.78 : 0,
+                pointerEvents: "none",
+                transition: "opacity 280ms cubic-bezier(0.16, 1, 0.3, 1)"
+              }}
             />
           ))}
 
         {/* 10% 단위 혼합 조합 점 */}
-        {visibleIndexedRows.map(({ row, origIdx }, visiblePos) => {
+        {data.mixRows.map((row, origIdx) => {
+          const rowPairKey = row.pairKey || "1-2";
+          const pairIdx = Math.max(0, allPairKeys.indexOf(rowPairKey));
+          const isRowVisible =
+            !(row.pairIndices || []).some((i) => hiddenTargetIndices.has(i)) &&
+            !hiddenPairKeys.includes(rowPairKey);
           const cx = px(getXVal(row));
           const cy = py(row.cagr);
-          const isActive = origIdx === selectedIdx;
+          const isActive = origIdx === selectedIdx && isRowVisible;
           const isEnd = isMultiPair
             ? singleAssetPillOrigIndices.has(origIdx)
-            : visiblePos === 0 || visiblePos === visibleIndexedRows.length - 1;
+            : origIdx === 0 || origIdx === data.mixRows.length - 1;
           const idx100 = row.weights?.findIndex((w) => w === 100) ?? -1;
-          const labelText = isMultiPair && !isActive && isEnd && idx100 >= 0
-            ? `${idx100 + 1}번 100%`
-            : row.label || `${row.w1}:${row.w2}`;
+          const pairIndicesForLabel = row.pairIndices || [];
+          const isPairRowForLabel = pairIndicesForLabel.length >= 2;
+          const activeLeftCode = isPairRowForLabel
+            ? targetCodes[pairIndicesForLabel[0]] || String(pairIndicesForLabel[0] + 1)
+            : targetCodes[0] || "";
+          const activeRightCode = isPairRowForLabel
+            ? targetCodes[pairIndicesForLabel[1]] || String(pairIndicesForLabel[1] + 1)
+            : "";
+          const labelText = isActive
+            ? (isPairRowForLabel ? `${activeLeftCode}:${activeRightCode} (${row.w1}:${row.w2})` : `${activeLeftCode} (100%)`)
+            : isMultiPair && isEnd && idx100 >= 0
+              ? `${targetCodes[idx100] || String(idx100 + 1)} (100%)`
+              : row.label || `${row.w1}:${row.w2}`;
           const pillW = labelText.length * 6.8 + 12;
-          const pairColor = pairColorByKey[row.pairKey || "1-2"] || "#0ea5e9";
+          const pairColor = pairColorByKey[rowPairKey] || "#0ea5e9";
           const dotColor = isActive
-            ? "#0284c7"
+            ? pairColor
             : row.isMaxSharpe
               ? "#10b981"
               : isMultiPair
@@ -625,63 +986,94 @@ function RiskReturnScatterChart({
                 : "#0ea5e9";
           return (
             <g
-              key={`${row.pairKey || "1-2"}-${row.w1}-${row.w2}`}
-              className="cursor-pointer"
-              onClick={() => onSelectIdx(origIdx)}
-              onMouseEnter={() =>
+              key={`${rowPairKey}-${row.w1}-${row.w2}`}
+              className={isRowVisible ? "cursor-pointer" : "pointer-events-none"}
+              style={{
+                opacity: isRowVisible ? 1 : 0,
+                transform: isRowVisible ? "scale(1)" : "scale(0.5)",
+                transformBox: "fill-box",
+                transformOrigin: "center",
+                pointerEvents: isRowVisible ? "auto" : "none",
+                transition: "opacity 280ms cubic-bezier(0.16, 1, 0.3, 1), transform 280ms cubic-bezier(0.16, 1, 0.3, 1)",
+                transitionDelay: isRowVisible ? `${(origIdx % 11) * 14}ms` : "0ms"
+              }}
+              onClick={() => isRowVisible && onSelectIdx(origIdx)}
+              onMouseEnter={() => {
+                if (!isRowVisible) return;
+                const pairIndices = row.pairIndices || [];
+                const isPairRow = pairIndices.length >= 2;
+                const leftCode = isPairRow
+                  ? targetCodes[pairIndices[0]] || String(pairIndices[0] + 1)
+                  : targetCodes[0] || "";
+                const rightCode = isPairRow
+                  ? targetCodes[pairIndices[1]] || String(pairIndices[1] + 1)
+                  : "";
+                const hoverTitle = isPairRow
+                  ? `${leftCode}:${rightCode} (${row.w1}:${row.w2})`
+                  : `${leftCode} (100)`;
                 setHoveredDot({
                   x: cx,
                   y: cy,
-                  title: `혼합 ${row.label || `${row.w1}:${row.w2}`}${row.isMaxSharpe ? " (최대 샤프)" : row.isMinVol ? " (최소 변동성)" : ""}`,
+                  title: hoverTitle,
+                  color: pairColor,
                   cagr: row.cagr,
                   vol: row.volatility,
                   mdd: row.mdd,
                   sharpe: row.sharpe
-                })
-              }
+                });
+              }}
               onMouseLeave={() => setHoveredDot(null)}
             >
-              {isActive && (
-                <>
-                  <circle cx={cx} cy={cy} r="16" fill="#0284c7" fillOpacity="0.12" />
-                  <circle cx={cx} cy={cy} r="11.5" fill="#0284c7" fillOpacity="0.22" />
-                </>
-              )}
-              <circle
-                cx={cx}
-                cy={cy}
-                r={isActive ? 7.5 : isEnd ? 5.8 : isMultiPair ? 4.2 : 5}
-                fill={dotColor}
-                fillOpacity={1}
-                stroke="#ffffff"
-                strokeWidth={isActive ? 2.5 : isMultiPair ? 1.6 : 2}
-                filter="url(#rrDotShadow)"
-              />
-              {(isActive || isEnd) && (
-                <g filter={isActive ? "url(#rrDotShadow)" : undefined}>
-                  <rect
-                    x={cx - pillW / 2}
-                    y={cy - 30}
-                    width={pillW}
-                    height="17"
-                    rx="6"
-                    fill={isActive ? "#0284c7" : "#ffffff"}
-                    fillOpacity={isActive ? "0.96" : "0.9"}
-                    stroke={isActive ? "#0284c7" : "#cbd5e1"}
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={cx}
-                    y={cy - 18.5}
-                    textAnchor="middle"
-                    fontSize="10.5"
-                    fontWeight="800"
-                    fill={isActive ? "#ffffff" : "#475569"}
-                  >
-                    {labelText}
-                  </text>
-                </g>
-              )}
+              <g
+                key={`dot-enter-${rowPairKey}-${row.w1}-${row.w2}-${xMode}`}
+                className="animate-rr-dot-enter"
+                style={{ animationDelay: `${60 + pairIdx * 55 + (origIdx % 11) * 14}ms` }}
+              >
+                {isActive && (
+                  <>
+                    <circle cx={cx} cy={cy} r="16" fill={pairColor} fillOpacity="0.14" />
+                    <circle cx={cx} cy={cy} r="11.5" fill={pairColor} fillOpacity="0.24" />
+                  </>
+                )}
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={isActive ? 7.5 : isEnd ? 5.8 : isMultiPair ? 4.2 : 5}
+                  fill={dotColor}
+                  fillOpacity={1}
+                  stroke="#ffffff"
+                  strokeWidth={isActive ? 2.5 : isMultiPair ? 1.6 : 2}
+                  filter="url(#rrDotShadow)"
+                />
+                {(isActive || isEnd) && (() => {
+                  const pillPos = getNonOverlappingPillPos(cx, cy, pillW);
+                  return (
+                    <g filter={isActive ? "url(#rrDotShadow)" : undefined}>
+                      <rect
+                        x={pillPos.x}
+                        y={pillPos.y}
+                        width={pillW}
+                        height="17"
+                        rx="6"
+                        fill={isActive ? pairColor : "#ffffff"}
+                        fillOpacity={isActive ? "0.96" : "0.94"}
+                        stroke={pairColor}
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={pillPos.x + pillW / 2}
+                        y={pillPos.y + 11.5}
+                        textAnchor="middle"
+                        fontSize="10.5"
+                        fontWeight="800"
+                        fill={isActive ? "#ffffff" : pairColor}
+                      >
+                        {labelText}
+                      </text>
+                    </g>
+                  );
+                })()}
+              </g>
             </g>
           );
         })}
@@ -697,12 +1089,31 @@ function RiskReturnScatterChart({
             transform: "translate(-50%, -100%)"
           }}
         >
-          <div className="font-extrabold text-slate-900 mb-1">{hoveredDot.title}</div>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
-            <span>수익률 <strong className={hoveredDot.cagr >= 0 ? "text-rose-600" : "text-blue-600"}>{hoveredDot.cagr > 0 ? `+${hoveredDot.cagr}%` : `${hoveredDot.cagr}%`}</strong></span>
-            <span>변동성 <strong className="text-slate-900">{hoveredDot.vol}%</strong></span>
-            <span>샤프 <strong className="text-sky-600">{hoveredDot.sharpe}</strong></span>
-            <span>MDD <strong className="text-blue-600">{hoveredDot.mdd}%</strong></span>
+          <div
+            className="font-extrabold mb-1.5 pb-1 border-b border-slate-100 font-mono text-[11.5px] whitespace-nowrap"
+            style={{ color: hoveredDot.color || "#0f172a" }}
+          >
+            {hoveredDot.title}
+          </div>
+          <div className="grid grid-cols-2 gap-x-3.5 gap-y-1 text-[11px] min-w-[205px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-500 text-left">수익률</span>
+              <strong className={`text-right font-black ${hoveredDot.cagr >= 0 ? "text-rose-600" : "text-blue-600"}`}>
+                {hoveredDot.cagr > 0 ? `+${hoveredDot.cagr}%` : `${hoveredDot.cagr}%`}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-500 text-left">변동성</span>
+              <strong className="text-right font-black text-slate-900">{hoveredDot.vol}%</strong>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-500 text-left">샤프</span>
+              <strong className="text-right font-black text-sky-600">{hoveredDot.sharpe}</strong>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-500 text-left">MDD</span>
+              <strong className="text-right font-black text-blue-600">{hoveredDot.mdd}%</strong>
+            </div>
           </div>
         </div>
       )}
@@ -726,6 +1137,18 @@ export default function RiskReturnPage() {
   const [loading, setLoading] = useState(false);
   const [resultData, setResultData] = useState(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [summaryPhase, setSummaryPhase] = useState("initial");
+  const [summaryAnimAlt, setSummaryAnimAlt] = useState(false);
+  const [mixListAnimSeq, setMixListAnimSeq] = useState(0);
+  const [chartRunSeq, setChartRunSeq] = useState(0);
+  const [pairToggleDelays, setPairToggleDelays] = useState({});
+  const hasResultRef = useRef(false);
+
+  const handleSelectMix = useCallback((idx) => {
+    setSummaryPhase("update");
+    setSummaryAnimAlt((prev) => !prev);
+    setSelectedIdx(idx);
+  }, []);
   const [xMode, setXMode] = useState("vol");
   const [removingStockKey, setRemovingStockKey] = useState(null);
   const [shiftCounts, setShiftCounts] = useState({});
@@ -797,38 +1220,72 @@ export default function RiskReturnPage() {
       : [...hiddenTargetSymbols, symbol];
 
     setHiddenTargetSymbols(nextHiddenSymbols);
+    setMixListAnimSeq((prev) => prev + 1);
 
-    // 좌측에서 종목을 다시 체크할 때 해당 종목이 포함된(그리고 상대 종목도 체크된) 우측 조합들도 함께 체크
-    if (isCurrentlyHidden && resultData?.mixRows) {
-      const targetIdx = analyzedTargetSymbols.indexOf(symbol);
-      if (targetIdx >= 0) {
-        const nextHiddenIdxSet = new Set();
-        analyzedTargetSymbols.forEach((sym, i) => {
-          if (nextHiddenSymbols.includes(sym)) nextHiddenIdxSet.add(i);
-        });
+    const targetIdx = analyzedTargetSymbols.indexOf(symbol);
+    if (targetIdx >= 0 && resultData?.mixRows) {
+      const nextHiddenIdxSet = new Set();
+      analyzedTargetSymbols.forEach((sym, i) => {
+        if (nextHiddenSymbols.includes(sym)) nextHiddenIdxSet.add(i);
+      });
 
-        const pairKeysToCheck = new Set();
-        resultData.mixRows.forEach((r) => {
-          const indices = r.pairIndices || [];
-          if (
-            indices.includes(targetIdx) &&
-            !indices.some((i) => nextHiddenIdxSet.has(i))
-          ) {
-            pairKeysToCheck.add(r.pairKey || "1-2");
-          }
-        });
+      const seenPairKeys = [];
+      const seenPairSet = new Set();
+      const pairIndicesByKey = {};
+      resultData.mixRows.forEach((r) => {
+        const key = r.pairKey || "1-2";
+        if (seenPairSet.has(key)) return;
+        seenPairSet.add(key);
+        seenPairKeys.push(key);
+        pairIndicesByKey[key] = r.pairIndices || [];
+      });
 
-        if (pairKeysToCheck.size > 0) {
-          setHiddenPairKeys((prev) => prev.filter((k) => !pairKeysToCheck.has(k)));
+      const slotOrderMap = {};
+      seenPairKeys.forEach((key, idx) => {
+        slotOrderMap[key] = idx;
+      });
+
+      const affectedKeys = [];
+      const pairKeysToCheck = new Set();
+
+      seenPairKeys.forEach((key) => {
+        const indices = pairIndicesByKey[key] || [];
+        if (!indices.includes(targetIdx)) return;
+
+        // 상대 종목이 이미 숨김 상태가 아닌 경우에만 체크/체크해제 대상이 됨
+        const otherDisabled = indices.some((i) => i !== targetIdx && nextHiddenIdxSet.has(i));
+        if (!otherDisabled && (!isCurrentlyHidden ? !hiddenPairKeys.includes(key) : true)) {
+          affectedKeys.push(key);
         }
+
+        if (isCurrentlyHidden && !otherDisabled) {
+          pairKeysToCheck.add(key);
+        }
+      });
+
+      affectedKeys.sort((a, b) => (slotOrderMap[a] ?? 0) - (slotOrderMap[b] ?? 0));
+      const nextDelays = {};
+      affectedKeys.forEach((key, orderIdx) => {
+        nextDelays[key] = orderIdx * 80;
+      });
+
+      setPairToggleDelays(nextDelays);
+
+      // 좌측에서 종목을 다시 체크할 때 해당 종목이 포함된(그리고 상대 종목도 체크된) 우측 조합들도 함께 체크
+      if (isCurrentlyHidden && pairKeysToCheck.size > 0) {
+        setHiddenPairKeys((prev) => prev.filter((k) => !pairKeysToCheck.has(k)));
       }
+    } else {
+      setPairToggleDelays({});
     }
   };
 
   const togglePairChartVisibility = (pairKey) => {
+    setPairToggleDelays({});
     setHiddenPairKeys((prev) =>
       prev.includes(pairKey) ? prev.filter((k) => k !== pairKey) : [...prev, pairKey]
     );
+    setMixListAnimSeq((prev) => prev + 1);
   };
 
   const handleAddTargetStock = (stock) => {
@@ -895,6 +1352,12 @@ export default function RiskReturnPage() {
         showAlert("분석 오류", json.error || "분석 데이터를 불러오지 못했습니다.", "error");
         return;
       }
+      setSummaryPhase(hasResultRef.current ? "update" : "initial");
+      hasResultRef.current = true;
+      setSummaryAnimAlt((prev) => !prev);
+      setMixListAnimSeq((prev) => prev + 1);
+      setChartRunSeq((prev) => prev + 1);
+      setPairToggleDelays({});
       setResultData(json);
       setAnalyzedTargetSymbols(targetStocks.map((s) => s.symbol));
       setAnalyzedTargetCodes(targetStocks.map((s) => s.code || s.symbol));
@@ -933,34 +1396,75 @@ export default function RiskReturnPage() {
     const isRowStockEnabled = (row) =>
       !(row.pairIndices || []).some((i) => hiddenTargetIndices.has(i));
 
+    const assetCount = analyzedTargetCodes.length;
+    const orderList =
+      assetCount === 3
+        ? ["1-2", "2-3", "3-1"]
+        : assetCount === 4
+          ? ["1-2", "2-3", "3-4", "4-1", "3-1", "4-2"]
+          : [];
+    const flipDisplayMap = { "1-3": "3-1", "1-4": "4-1", "2-4": "4-2" };
+
     resultData.mixRows.forEach((r) => {
       const key = r.pairKey || "1-2";
-      const colorIdx = map.size;
       if (!map.has(key)) {
         map.add(key);
-        const [i = 0, j = 1] = r.pairIndices || [];
+        const [rawI = 0, rawJ = 1] = r.pairIndices || [];
+        const canonicalKey = flipDisplayMap[key] || key;
+        const shouldFlip = Boolean(flipDisplayMap[key]);
+        const i = shouldFlip ? rawJ : rawI;
+        const j = shouldFlip ? rawI : rawJ;
         seen.push({
           pairKey: key,
+          canonicalKey,
           pairLabel: r.pairLabel || key,
-          pairIndices: r.pairIndices || [],
+          pairIndices: [i, j],
           leftCode: analyzedTargetCodes[i] || String(i + 1),
           rightCode: analyzedTargetCodes[j] || String(j + 1),
           leftIsDom: Boolean(analyzedTargetDoms[i]),
           rightIsDom: Boolean(analyzedTargetDoms[j]),
-          color: PAIR_COLOR_PALETTE[colorIdx % PAIR_COLOR_PALETTE.length],
           stockDisabled: !isRowStockEnabled(r)
         });
       }
     });
-    return seen;
+
+    if (orderList.length > 0) {
+      seen.sort((a, b) => {
+        const ia = orderList.indexOf(a.canonicalKey);
+        const ib = orderList.indexOf(b.canonicalKey);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      });
+    }
+
+    return seen.map((item, idx) => ({
+      ...item,
+      color: PAIR_COLOR_PALETTE[idx % PAIR_COLOR_PALETTE.length]
+    }));
   }, [resultData, hiddenTargetIndices, analyzedTargetCodes, analyzedTargetDoms]);
+
+  const pairColorMap = useMemo(() => {
+    const map = {};
+    pairLegendItems.forEach((item) => {
+      map[item.pairKey] = item.color;
+    });
+    return map;
+  }, [pairLegendItems]);
 
   const selectedMix = resultData?.mixRows?.[selectedIdx] || null;
 
   return (
     <div className="w-full max-w-[1680px] mx-auto px-4 py-4 md:p-0 space-y-6 animate-fade-in text-slate-800">
-      {/* 최상단 헤더 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-page-slide">
+      {/* 모바일 비로그인 안내 (백테스트와 동일한 모바일 전용 뷰) */}
+      {!user && (
+        <div className="mobile-only-block w-full">
+          <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-5 rounded-2xl text-sm text-center font-medium mt-2">
+            로그인 후 리스크 · 리턴 프로파일을 이용할 수 있습니다.
+          </div>
+        </div>
+      )}
+
+      {/* 최상단 헤더 (모바일 비로그인 시 숨김) */}
+      <div className={`${!user ? "desktop-only" : "flex"} flex-col md:flex-row md:items-center justify-between gap-4 animate-page-slide`}>
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-md shadow-sky-500/20 shrink-0">
             <Compass size={22} className="stroke-[2.5]" />
@@ -994,8 +1498,18 @@ export default function RiskReturnPage() {
                   <Sliders size={15} className="text-sky-600" />
                   프로파일 설정
                 </h2>
-                <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200/80">
-                  최대 4종목
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border transition-colors ${
+                    targetStocks.length === 0
+                      ? "bg-slate-50 border-slate-200 text-slate-500"
+                      : targetStocks.length < 4
+                        ? "bg-sky-50 border-sky-200 text-sky-600"
+                        : "bg-emerald-50 border-emerald-200 text-emerald-600"
+                  }`}
+                >
+                  {targetStocks.length >= 1 && targetStocks.length <= 3
+                    ? `${targetStocks.length}종목`
+                    : "최대 4종목"}
                 </span>
               </div>
 
@@ -1199,92 +1713,155 @@ export default function RiskReturnPage() {
               <div className="flex items-center justify-between pb-2 border-b border-slate-100 shrink-0">
                 <h2 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-1.5">
                   <Sliders size={15} className="text-sky-600" />
-                  선택 조합
+                  프로파일 조합
                 </h2>
-                {pairLegendItems.length > 1 && (
-                  <span className="text-[11px] font-bold text-slate-400">
-                    {pairLegendItems.filter((p) => !p.stockDisabled && !hiddenPairKeys.includes(p.pairKey)).length} / {pairLegendItems.length}
-                  </span>
-                )}
               </div>
 
               {pairLegendItems.length > 1 ? (
-                <div className="flex-1 min-h-0 grid grid-cols-2 grid-rows-3 gap-2">
-                  {pairLegendItems.map((p) => {
-                    const checked = !p.stockDisabled && !hiddenPairKeys.includes(p.pairKey);
-                    return (
-                      <button
-                        key={`side-pair-${p.pairKey}`}
-                        type="button"
-                        disabled={p.stockDisabled}
-                        onClick={() => togglePairChartVisibility(p.pairKey)}
-                        className={`h-full min-w-0 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-bold transition-all ${
-                          p.stockDisabled
-                            ? "bg-slate-50 border-slate-200/70 text-slate-400 opacity-45 cursor-not-allowed"
-                            : checked
-                              ? "bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100 cursor-pointer"
-                              : "bg-white border-slate-200/70 text-slate-400 opacity-65 hover:opacity-95 cursor-pointer"
-                        }`}
-                      >
-                        <span
-                          className="w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors"
+                <div
+                  key={`pairs-grid-${analyzedTargetCodes.join("_")}`}
+                  className="flex-1 min-h-0 grid grid-cols-2 grid-rows-3 gap-2"
+                >
+                  {(() => {
+                    const slots = Array.from({ length: 6 }, (_, idx) => pairLegendItems[idx] || null);
+
+                    return slots.map((p, slotIdx) => {
+                      const animOrder = slotIdx;
+                      if (!p) {
+                        return (
+                          <div
+                            key={`empty-pair-slot-${slotIdx}`}
+                            style={{
+                              animationDelay: `${animOrder * 55}ms`,
+                              animationFillMode: "backwards"
+                            }}
+                            className="h-full min-w-0 rounded-xl border border-dashed border-slate-200/90 bg-slate-50/40 animate-fade-in"
+                          />
+                        );
+                      }
+                      const checked = !p.stockDisabled && !hiddenPairKeys.includes(p.pairKey);
+                      const pairDelayMs = pairToggleDelays[p.pairKey] || 0;
+                      return (
+                        <button
+                          key={`side-pair-${p.pairKey}`}
+                          type="button"
+                          disabled={p.stockDisabled}
+                          onClick={() => togglePairChartVisibility(p.pairKey)}
                           style={{
-                            backgroundColor: checked ? p.color : "#ffffff",
-                            borderColor: checked ? p.color : "#cbd5e1"
+                            animationDelay: `${animOrder * 55}ms`,
+                            animationFillMode: "backwards",
+                            transitionDelay: `${pairDelayMs}ms`
                           }}
+                          className={`h-full min-w-0 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-bold transition-all duration-200 animate-summary-pop ${
+                            p.stockDisabled
+                              ? "bg-slate-50 border-slate-200/70 text-slate-400 opacity-45 cursor-not-allowed"
+                              : checked
+                                ? "bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100 cursor-pointer"
+                                : "bg-white border-slate-200/70 text-slate-400 opacity-65 hover:opacity-95 cursor-pointer"
+                          }`}
                         >
-                          {checked && <Check size={11} strokeWidth={3} className="text-white" />}
-                        </span>
-                        <span className="flex-1 min-w-0 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-0.5 font-mono text-[11px]">
-                          <span className={`truncate text-center ${p.leftIsDom ? "text-blue-600" : "text-amber-600"}`}>
-                            {p.leftCode}
+                          <span
+                            className="w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-all duration-200"
+                            style={{
+                              backgroundColor: checked ? p.color : "#ffffff",
+                              borderColor: checked ? p.color : "#cbd5e1",
+                              transitionDelay: `${pairDelayMs}ms`
+                            }}
+                          >
+                            <Check
+                              size={11}
+                              strokeWidth={3}
+                              className={`text-white transition-all duration-200 ${
+                                checked ? "opacity-100 scale-100" : "opacity-0 scale-50"
+                              }`}
+                              style={{ transitionDelay: `${pairDelayMs}ms` }}
+                            />
                           </span>
-                          <span className="text-slate-400">:</span>
-                          <span className={`truncate text-center ${p.rightIsDom ? "text-blue-600" : "text-amber-600"}`}>
-                            {p.rightCode}
+                          <span className="flex-1 min-w-0 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-0.5 font-mono text-[11px]">
+                            <span className={`truncate text-center ${p.leftIsDom ? "text-blue-600" : "text-amber-600"}`}>
+                              {p.leftCode}
+                            </span>
+                            <span className="text-slate-400">:</span>
+                            <span className={`truncate text-center ${p.rightIsDom ? "text-blue-600" : "text-amber-600"}`}>
+                              {p.rightCode}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                    );
-                  })}
+                        </button>
+                      );
+                    });
+                  })()}
                 </div>
               ) : (
-                <div className="flex-1 min-h-0 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center text-center p-4 space-y-1.5">
-                  <p className="text-xs font-bold text-slate-700">표시할 조합이 없습니다</p>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
-                    2개 이상의 종목을 추가해 실행하면<br />
-                    조합별 차트 표시를 선택할 수 있습니다.
-                  </p>
+                <div className="flex-1 min-h-0 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center text-center p-4 space-y-2 animate-summary-pop">
+                  <div className="w-9 h-9 rounded-full bg-sky-50 text-sky-500 flex items-center justify-center shadow-2xs">
+                    <Sliders size={17} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-slate-700">표시할 조합이 없습니다</p>
+                    <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                      3종목 이상을 추가해 실행하면<br />
+                      종목별 조합을 차트에 선택해 표시할 수 있습니다.
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
             </div>
 
-            {/* 좌측 하단: 선택 조합 요약 카드 (우측 비중별 성과비교와 동일한 295px 높이) */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 lg:h-[295px] lg:min-h-[295px] lg:max-h-[295px] shrink-0 flex flex-col justify-between gap-2.5 animate-card-entrance stagger-2">
-              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 shrink-0">
-                <h2 className="text-sm font-black text-slate-900 truncate pr-2">
-                  {selectedMix
-                    ? `선택 조합 (${selectedMix.label || `${selectedMix.w1}:${selectedMix.w2}`})`
-                    : "선택 조합"}
+            {/* 좌측 하단: 선택항목 요약 카드 (우측 비중별 성과비교와 동일한 295px 높이) */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 lg:h-[295px] lg:min-h-[295px] lg:max-h-[295px] shrink-0 flex flex-col gap-2.5 animate-card-entrance stagger-2">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 shrink-0">
+                <h2 className="text-sm font-black text-slate-900 truncate flex items-center gap-1.5 shrink-0">
+                  <BarChart2 size={15} className="text-sky-600 shrink-0" />
+                  <span>선택항목 요약</span>
                 </h2>
-                {selectedMix && (
-                  <span
-                    className={`text-xs font-bold px-2.5 py-0.5 rounded-lg border ${
-                      selectedMix.isMaxSharpe
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        : selectedMix.isMinVol
-                          ? "bg-sky-50 text-sky-700 border-sky-200"
-                          : "bg-slate-50 text-slate-600 border-slate-200"
-                    }`}
-                  >
-                    {selectedMix.isMaxSharpe
-                      ? "최대 샤프"
-                      : selectedMix.isMinVol
-                        ? "최소 변동성"
-                        : "10% 단위 조합"}
-                  </span>
-                )}
+                {selectedMix && (() => {
+                  const indices = selectedMix.pairIndices || [];
+                  const isPair = indices.length >= 2;
+                  const leftCode = isPair
+                    ? analyzedTargetCodes[indices[0]] || String(indices[0] + 1)
+                    : analyzedTargetCodes[0] || "";
+                  const rightCode = isPair
+                    ? analyzedTargetCodes[indices[1]] || String(indices[1] + 1)
+                    : "";
+                  const leftDom = isPair ? Boolean(analyzedTargetDoms[indices[0]]) : Boolean(analyzedTargetDoms[0]);
+                  const rightDom = isPair ? Boolean(analyzedTargetDoms[indices[1]]) : false;
+                  const titleText = isPair
+                    ? `${leftCode} ${selectedMix.w1}% · ${rightCode} ${selectedMix.w2}%`
+                    : `${leftCode} 100%`;
+
+                  const isInitialSummary = summaryPhase === "initial";
+                  const headerAnimClass = summaryAnimAlt ? "animate-header-switch-alt" : "animate-header-switch";
+
+                  return (
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border bg-slate-50 border-slate-200 font-mono truncate max-w-[195px] ${headerAnimClass}`}
+                      title={titleText}
+                    >
+                      <span className={leftDom ? "text-blue-600" : "text-amber-600"}>{leftCode}</span>{" "}
+                      <span className="text-slate-700">
+                        {isInitialSummary ? (
+                          <AnimatedRollingNumber value={isPair ? selectedMix.w1 : 100} duration={350} decimals={0} suffix="%" useGrouping={false} />
+                        ) : (
+                          `${isPair ? selectedMix.w1 : 100}%`
+                        )}
+                      </span>
+                      {isPair && (
+                        <>
+                          <span className="text-slate-400"> · </span>
+                          <span className={rightDom ? "text-blue-600" : "text-amber-600"}>{rightCode}</span>{" "}
+                          <span className="text-slate-700">
+                            {isInitialSummary ? (
+                              <AnimatedRollingNumber value={selectedMix.w2} duration={350} decimals={0} suffix="%" useGrouping={false} />
+                            ) : (
+                              `${selectedMix.w2}%`
+                            )}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  );
+                })()}
               </div>
 
               {!selectedMix ? (
@@ -1295,52 +1872,83 @@ export default function RiskReturnPage() {
                     <strong className="text-slate-600">프로파일 실행하기</strong>를 눌러주세요.
                   </p>
                 </div>
-              ) : (
-                <>
-                  <div className="text-[11px] font-medium text-slate-500 truncate">
-                    {resultData.mixAssetNames?.length
-                      ? resultData.mixAssetNames
-                          .map((name, idx) => `${formatDisplayName(name)} ${selectedMix.weights?.[idx] ?? 0}%`)
-                          .join(" · ")
-                      : resultData.mixLabels.b
-                        ? `${formatDisplayName(resultData.mixLabels.a)} ${selectedMix.w1}% · ${formatDisplayName(resultData.mixLabels.b)} ${selectedMix.w2}%`
-                        : `${formatDisplayName(resultData.mixLabels.a)} 100% (단독)`}
+              ) : (() => {
+                const isInitialSummary = summaryPhase === "initial";
+                return (
+                <div className="flex-1 min-h-0 flex flex-col gap-2">
+                  <div
+                    className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-sky-50/80 border border-sky-200/80 text-[10.5px] shrink-0 ${
+                      isInitialSummary ? "animate-header-switch" : ""
+                    }`}
+                    style={isInitialSummary ? { animationDelay: "0.08s" } : undefined}
+                  >
+                    <span className="font-bold text-sky-700 whitespace-nowrap shrink-0">분석 기간 :</span>
+                    <div className="flex-1 min-w-0 flex items-center gap-0.5 font-mono font-bold text-sky-900 tabular-nums">
+                      <span className="w-[64px] text-center whitespace-nowrap">
+                        <AnimatedRollingDate value={resultData.startDate} delay={isInitialSummary ? 80 : 0} duration={450} />
+                      </span>
+                      <span className="text-sky-400 shrink-0">~</span>
+                      <span className="w-[64px] text-center whitespace-nowrap">
+                        <AnimatedRollingDate value={resultData.endDate} delay={isInitialSummary ? 80 : 0} duration={450} />
+                      </span>
+                      <span className="ml-auto w-[66px] text-right text-blue-600 whitespace-nowrap shrink-0">
+                        (<AnimatedRollingNumber value={resultData.tradingDays} delay={isInitialSummary ? 80 : 0} duration={450} decimals={0} useGrouping={false} />거래일)
+                      </span>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 tabular-nums">
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="flex-1 min-h-0 grid grid-cols-2 grid-rows-2 gap-2.5 tabular-nums">
+                    <div
+                      className={`p-3 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.16s" } : undefined}
+                    >
                       <div className="text-[11px] font-bold text-slate-500 text-left">연평균 수익률</div>
                       <div
-                        className={`text-base font-black mt-0.5 text-right ${
+                        className={`text-lg font-black text-right ${
                           selectedMix.cagr >= 0 ? "text-rose-600" : "text-blue-600"
                         }`}
                       >
-                        {selectedMix.cagr > 0 ? `+${selectedMix.cagr}%` : `${selectedMix.cagr}%`}
+                        <AnimatedRollingNumber value={selectedMix.cagr} delay={isInitialSummary ? 160 : 0} duration={450} decimals={2} showSign suffix="%" />
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <div
+                      className={`p-3 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.16s" } : undefined}
+                    >
                       <div className="text-[11px] font-bold text-slate-500 text-left">연환산 변동성</div>
-                      <div className="text-base font-black text-slate-900 mt-0.5 text-right">
-                        {selectedMix.volatility}%
+                      <div className="text-lg font-black text-slate-900 text-right">
+                        <AnimatedRollingNumber value={selectedMix.volatility} delay={isInitialSummary ? 160 : 0} duration={450} decimals={2} suffix="%" />
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <div
+                      className={`p-3 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.24s" } : undefined}
+                    >
                       <div className="text-[11px] font-bold text-slate-500 text-left">샤프 지수</div>
-                      <div className="text-base font-black text-sky-600 mt-0.5 text-right">
-                        {selectedMix.sharpe}
+                      <div className="text-lg font-black text-sky-600 text-right">
+                        <AnimatedRollingNumber value={selectedMix.sharpe} delay={isInitialSummary ? 240 : 0} duration={450} decimals={2} />
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <div
+                      className={`p-3 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.24s" } : undefined}
+                    >
                       <div className="text-[11px] font-bold text-slate-500 text-left">최대낙폭 (MDD)</div>
-                      <div className="text-base font-black text-blue-600 mt-0.5 text-right">
-                        {selectedMix.mdd}%
+                      <div className="text-lg font-black text-blue-600 text-right">
+                        <AnimatedRollingNumber value={selectedMix.mdd} delay={isInitialSummary ? 240 : 0} duration={450} decimals={2} suffix="%" />
                       </div>
                     </div>
                   </div>
-                  <div className="pt-2.5 border-t border-slate-100 text-xs text-slate-400 tabular-nums">
-                    분석 기간: {resultData.startDate} ~ {resultData.endDate} ({resultData.tradingDays}거래일)
-                  </div>
-                </>
-              )}
+                </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -1407,19 +2015,19 @@ export default function RiskReturnPage() {
             ) : (
               <>
                 {/* 우측 상단: 리스크 · 리턴 산점도 */}
-                <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 pt-4 pb-2.5 flex-1 min-h-0 flex flex-col gap-2">
+                <div
+                  key={`scatter-card-${chartRunSeq}`}
+                  className="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 pt-4 pb-1 flex-1 min-h-0 flex flex-col gap-2 animate-card-entrance"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-black text-slate-900">리스크 · 리턴 산점도</h2>
-                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-500">
-                        {`${resultData.startDate} ~ ${resultData.endDate} · 월간 리밸런싱`}
-                      </span>
+                      <h2 className="text-base font-black text-slate-900 flex items-center gap-1.5">
+                        <ScatterChart size={17} className="text-sky-600 shrink-0" />
+                        <span>리스크 · 리턴 산점도</span>
+                      </h2>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
-                      <span className="text-xs font-semibold text-purple-700">
-                        기준선: 수익률 10% · {xMode === "vol" ? "변동성 15%" : "|MDD| 20%"}
-                      </span>
                       <div className="flex items-center gap-1 bg-slate-100 border border-slate-200/80 rounded-xl p-1 text-xs">
                         <button
                           type="button"
@@ -1447,22 +2055,22 @@ export default function RiskReturnPage() {
                     data={resultData}
                     xMode={xMode}
                     selectedIdx={selectedIdx}
-                    onSelectIdx={setSelectedIdx}
+                    onSelectIdx={handleSelectMix}
                     hiddenTargetIndices={hiddenTargetIndices}
                     hiddenPairKeys={hiddenPairKeys}
+                    targetCodes={analyzedTargetCodes}
                   />
                 </div>
 
                 {/* 우측 하단: 비중별 성과 비교 */}
                 <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 lg:h-[295px] lg:min-h-[295px] lg:max-h-[295px] shrink-0 flex flex-col gap-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-base font-black text-slate-900">
-                      비중별 성과 비교 (10% 단위)
+                    <h2 className="text-base font-black text-slate-900 flex items-center gap-1.5">
+                      <Table2 size={17} className="text-sky-600 shrink-0" />
+                      <span>비중별 성과 비교</span>
                     </h2>
-                    <span className="text-xs text-slate-400 font-medium truncate max-w-[560px]">
-                      {resultData.mixAssetNames?.length >= 2
-                        ? `${resultData.mixAssetNames.map(formatDisplayName).join(" : ")} (행 클릭 시 산점도 연동)`
-                        : `${formatDisplayName(resultData.mixLabels.a)} 단독 성과`}
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg border bg-sky-50 border-sky-200 text-sky-600">
+                      10% 단위
                     </span>
                   </div>
 
@@ -1478,7 +2086,26 @@ export default function RiskReturnPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {resultData.mixRows.map((row, idx) => {
+                      {(() => {
+                        const visibleMixEntries = resultData.mixRows
+                          .map((row, idx) => ({ row, idx }))
+                          .filter(({ row }) => {
+                            const rowKey = row.pairKey || "1-2";
+                            const stockDisabled = (row.pairIndices || []).some((i) => hiddenTargetIndices.has(i));
+                            return !stockDisabled && !hiddenPairKeys.includes(rowKey);
+                          });
+
+                        if (visibleMixEntries.length === 0) {
+                          return (
+                            <tr>
+                              <td colSpan={5} className="py-10 text-center text-xs font-bold text-slate-400">
+                                선택된 프로파일 조합이 없습니다. 좌측 프로파일 조합에서 항목을 체크해 주세요.
+                              </td>
+                            </tr>
+                          );
+                        }
+
+                        return visibleMixEntries.map(({ row, idx }, visibleIdx) => {
                         const active = idx === selectedIdx;
                         const indices = row.pairIndices || [];
                         const isPair = indices.length >= 2;
@@ -1488,11 +2115,12 @@ export default function RiskReturnPage() {
                         const rightLabel = isPair
                           ? analyzedTargetLabels[indices[1]] || formatDisplayName(resultData.mixAssetNames?.[indices[1]] || "")
                           : "";
+                        const pairColor = pairColorMap[row.pairKey || "1-2"] || PAIR_COLOR_PALETTE[0];
                         return (
                           <tr
-                            key={`${row.pairKey || "1-2"}-${row.w1}-${row.w2}`}
-                            onClick={() => setSelectedIdx(idx)}
-                            className={`cursor-pointer transition-colors ${
+                            key={`${mixListAnimSeq}-${row.pairKey || "1-2"}-${row.w1}-${row.w2}`}
+                            onClick={() => handleSelectMix(idx)}
+                            className={`cursor-pointer transition-colors opacity-0 animate-row-fade stagger-${(visibleIdx % 9) + 1} ${
                               active
                                 ? "bg-sky-50/80 font-extrabold text-sky-950"
                                 : "hover:bg-slate-50 text-slate-700"
@@ -1501,16 +2129,32 @@ export default function RiskReturnPage() {
                             <td className="py-2.5 px-3">
                               {isPair ? (
                                 <div className="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_82px] items-center gap-1.5">
-                                  <span className="truncate text-center">{leftLabel}</span>
+                                  <span
+                                    className="truncate text-center font-mono text-[11px] font-bold"
+                                    style={{ color: pairColor }}
+                                  >
+                                    {leftLabel}
+                                  </span>
                                   <span className="text-slate-400">:</span>
-                                  <span className="truncate text-center">{rightLabel}</span>
-                                  <span className="font-mono text-center text-slate-500">
+                                  <span
+                                    className="truncate text-center font-mono text-[11px] font-bold"
+                                    style={{ color: pairColor }}
+                                  >
+                                    {rightLabel}
+                                  </span>
+                                  <span className="text-center font-bold" style={{ color: pairColor }}>
                                     ({row.w1} : {row.w2})
                                   </span>
                                 </div>
                               ) : (
                                 <div className="text-center truncate">
-                                  {leftLabel} <span className="font-mono text-slate-500">(100)</span>
+                                  <span
+                                    className="font-mono text-[11px] font-bold"
+                                    style={{ color: pairColor }}
+                                  >
+                                    {leftLabel}
+                                  </span>{" "}
+                                  <span className="font-bold" style={{ color: pairColor }}>(100)</span>
                                 </div>
                               )}
                             </td>
@@ -1521,8 +2165,8 @@ export default function RiskReturnPage() {
                             >
                               {row.cagr > 0 ? `+${row.cagr}%` : `${row.cagr}%`}
                             </td>
-                            <td className="py-2.5 px-2 text-center">{row.volatility}%</td>
-                            <td className="py-2.5 px-2 text-center text-blue-600">{row.mdd}%</td>
+                            <td className="py-2.5 px-2 text-center font-bold">{row.volatility}%</td>
+                            <td className="py-2.5 px-2 text-center font-bold text-blue-600">{row.mdd}%</td>
                             <td className="py-2.5 px-2 text-center">
                               {row.isMaxSharpe ? (
                                 <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
@@ -1538,7 +2182,8 @@ export default function RiskReturnPage() {
                             </td>
                           </tr>
                         );
-                      })}
+                        });
+                      })()}
                     </tbody>
                   </table>
                 </div>

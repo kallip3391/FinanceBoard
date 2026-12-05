@@ -317,24 +317,25 @@ function TradingModal({
   }, [isOpen, editingTransaction, accountNameById, currencyFilter]);
 
   // 환율 자동 조회 (모달 내부에서만 처리하여 외부 리렌더링 차단)
+  const { year: formYear, month: formMonth, day: formDay, currency: formCurrency } = formData;
   useEffect(() => {
     if (!isOpen) return;
-    if (formData.currency === 'KRW') {
-      if (formData.exchangeRate !== '1') {
-        const { amount, totalKRW } = calculateAmountAndKRW(formData.quantity, formData.price, 'KRW', '1');
-        setFormData(prev => ({ ...prev, exchangeRate: '1', amount, totalKRW }));
-      }
+    if (formCurrency === 'KRW') {
+      setFormData(prev => {
+        if (prev.exchangeRate === '1') return prev;
+        const { amount, totalKRW } = calculateAmountAndKRW(prev.quantity, prev.price, 'KRW', '1');
+        return { ...prev, exchangeRate: '1', amount, totalKRW };
+      });
       return;
     }
 
-    const { year, month, day, currency } = formData;
-    if (year && year.length === 4 && month && day && currency && currency !== 'KRW') {
+    if (formYear && formYear.length === 4 && formMonth && formDay && formCurrency && formCurrency !== 'KRW') {
       const today = new Date();
-      const inputDate = new Date(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`);
+      const inputDate = new Date(`${formYear}-${formMonth.padStart(2, '0')}-${formDay.padStart(2, '0')}`);
       if (inputDate > today) return;
 
-      const dateStr = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-      TransactionManager.getExchangeRate(dateStr, currency, 'KRW')
+      const dateStr = `${formYear}-${formMonth.padStart(2, '0')}-${formDay.padStart(2, '0')}`;
+      TransactionManager.getExchangeRate(dateStr, formCurrency, 'KRW')
         .then(rate => {
           if (rate) {
             const rateStr = rate.toString();
@@ -347,7 +348,7 @@ function TradingModal({
         })
         .catch(err => console.error('환율 조회 실패:', err));
     }
-  }, [isOpen, formData.currency, formData.year, formData.month, formData.day]);
+  }, [isOpen, formCurrency, formYear, formMonth, formDay]);
 
   // 바깥 클릭 감지 (달력, 계좌, 종목 드롭다운)
   useEffect(() => {

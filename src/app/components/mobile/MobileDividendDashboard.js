@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import Image from "next/image";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
@@ -44,15 +45,17 @@ const StockLogo = React.memo(function StockLogo({ code, name, isKRW }) {
 
   return (
     <div className="w-9 h-9 rounded-lg shrink-0 overflow-hidden flex items-center justify-center bg-slate-100/60">
-      <img
+      <Image
         src={logoUrl}
         alt={name || cleanCode}
+        width={36}
+        height={36}
+        unoptimized
         onError={() => {
           if (logoUrl) failedImageUrls.add(logoUrl);
           setHasError(true);
         }}
         className="w-full h-full object-cover rounded-lg"
-        loading="lazy"
       />
     </div>
   );
@@ -312,6 +315,9 @@ const normalizeTradeItem = (row) => {
   // 총 매수원가 (합계 계산용)
   const buyCostKRW = avgBuyPrice * quantity;
   const buyCostForeign = foreignAvgBuyPrice * quantity;
+  const lastSellDate = String(
+    row['최근매도일'] || row['매도일'] || row.last_sell_date || row.sell_date || ''
+  ).slice(0, 10);
 
   return {
     raw: row,
@@ -321,6 +327,7 @@ const normalizeTradeItem = (row) => {
     isKRW,
     quantity,
     sector,
+    lastSellDate,
 
     // 원화
     avgBuyPrice,
@@ -619,6 +626,7 @@ export default function MobileDividendDashboard({
 
   // ── 매매손익 DB 조회 상태 및 정규화 데이터 ──
   const [closedTrades, setClosedTrades] = useState([]);
+  const [sellDateMap, setSellDateMap] = useState({ byCode: {}, byName: {} });
   const [, setIsTradesLoading] = useState(false);
 
   useEffect(() => {
@@ -628,9 +636,29 @@ export default function MobileDividendDashboard({
     const fetchClosedTrades = async () => {
       setIsTradesLoading(true);
       try {
-        const data = await TransactionManager.getClosedTradesPnL();
-        if (isMounted && data && data.length > 0) {
-          setClosedTrades(data);
+        const [data, txList] = await Promise.all([
+          TransactionManager.getClosedTradesPnL(),
+          TransactionManager.getTransactions().catch(() => [])
+        ]);
+
+        const byCode = {};
+        const byName = {};
+        (txList || []).forEach((tx) => {
+          const tType = String(tx.trade_type || tx.type || '').toUpperCase();
+          if (tType !== 'SELL' && tx.trade_type !== '매도' && tx.type !== '매도') return;
+          const dateStr = String(tx.date || '').slice(0, 10);
+          if (!dateStr) return;
+          const code = String(tx.security?.code || tx.stock_code || '').trim();
+          const name = String(tx.security?.name || tx.stock_name || '').trim();
+          if (code && (!byCode[code] || dateStr > byCode[code])) byCode[code] = dateStr;
+          if (name && (!byName[name] || dateStr > byName[name])) byName[name] = dateStr;
+        });
+
+        if (isMounted) {
+          setSellDateMap({ byCode, byName });
+          if (data && data.length > 0) {
+            setClosedTrades(data);
+          }
         }
       } catch (err) {
         console.warn("view_closed_trades_pnl 조회 실패:", err);
@@ -643,13 +671,22 @@ export default function MobileDividendDashboard({
     return () => { isMounted = false; };
   }, [user?.id]);
 
-  // DB 뷰 데이터가 있으면 뷰 데이터 매핑, 없을 경우 샘플 데이터 매핑
+  // DB 뷰 데이터가 있으면 뷰 데이터 매핑, 없을 경우 샘플 데이터 매핑 (기본: 최근 매도일순)
   const tradesList = useMemo(() => {
-    if (closedTrades && closedTrades.length > 0) {
-      return closedTrades.map(normalizeTradeItem).filter(Boolean);
-    }
-    return SAMPLE_TRADE_DATA.map(normalizeTradeItem).filter(Boolean);
-  }, [closedTrades]);
+    const source = closedTrades && closedTrades.length > 0 ? closedTrades : SAMPLE_TRADE_DATA;
+    return source
+      .map(normalizeTradeItem)
+      .filter(Boolean)
+      .map((item) => ({
+        ...item,
+        lastSellDate: item.lastSellDate || sellDateMap.byCode[item.code] || sellDateMap.byName[item.name] || ''
+      }))
+      .sort((a, b) => {
+        const cmp = (b.lastSellDate || '').localeCompare(a.lastSellDate || '');
+        if (cmp !== 0) return cmp;
+        return b.totalRealizedProfit - a.totalRealizedProfit;
+      });
+  }, [closedTrades, sellDateMap]);
 
   // ── 상단 총실현손익 요약 카드 집계 ──
   // 총실현손익 : SUM(총손익_원화)

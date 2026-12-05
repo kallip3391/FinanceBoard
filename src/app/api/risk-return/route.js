@@ -18,7 +18,11 @@ async function fetchYahooHistory(symbol, range = '5y') {
   const hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
   for (const host of hosts) {
     try {
-      const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`;
+      const query =
+        range === 'max'
+          ? `period1=0&period2=${Math.floor(Date.now() / 1000)}&interval=1d`
+          : `range=${range}&interval=1d`;
+      const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`;
       const res = await fetch(url, {
         headers: standardHeaders,
         signal: AbortSignal.timeout(5000),
@@ -108,7 +112,7 @@ async function fetchStockHistoryMap(stock, range, period) {
     if (altHist && altHist.size >= 50) hist = altHist;
   }
   if (!hist || hist.size < 50) {
-    const naverCount = period === '10y' || period === 'max' ? 2800 : 1500;
+    const naverCount = period === 'max' ? 5000 : period === '10y' ? 2800 : 1500;
     const naverHist = await fetchNaverDomesticHistory(sym, naverCount);
     if (naverHist && naverHist.size > (hist?.size || 0)) {
       hist = naverHist;
@@ -258,26 +262,50 @@ function generatePairwiseCombinations(assetCount, step = 10) {
     ];
   }
 
+  const pairOrder =
+    assetCount === 3
+      ? [
+          [0, 1],
+          [1, 2],
+          [2, 0]
+        ]
+      : assetCount === 4
+        ? [
+            [0, 1],
+            [1, 2],
+            [2, 3],
+            [3, 0],
+            [2, 0],
+            [3, 1]
+          ]
+        : (() => {
+            const list = [];
+            for (let i = 0; i < assetCount; i++) {
+              for (let j = i + 1; j < assetCount; j++) {
+                list.push([i, j]);
+              }
+            }
+            return list;
+          })();
+
   const results = [];
-  for (let i = 0; i < assetCount; i++) {
-    for (let j = i + 1; j < assetCount; j++) {
-      const pairKey = `${i + 1}-${j + 1}`;
-      const pairLabel = `${i + 1}·${j + 1}`;
-      for (let w = 100; w >= 0; w -= step) {
-        const w2 = 100 - w;
-        const weights = new Array(assetCount).fill(0);
-        weights[i] = w;
-        weights[j] = w2;
-        results.push({
-          weights,
-          pairKey,
-          pairLabel,
-          pairIndices: [i, j],
-          w1: w,
-          w2,
-          label: assetCount === 2 ? `${w}:${w2}` : `[${pairLabel}] ${w}:${w2}`
-        });
-      }
+  for (const [i, j] of pairOrder) {
+    const pairKey = `${i + 1}-${j + 1}`;
+    const pairLabel = `${i + 1}·${j + 1}`;
+    for (let w = 100; w >= 0; w -= step) {
+      const w2 = 100 - w;
+      const weights = new Array(assetCount).fill(0);
+      weights[i] = w;
+      weights[j] = w2;
+      results.push({
+        weights,
+        pairKey,
+        pairLabel,
+        pairIndices: [i, j],
+        w1: w,
+        w2,
+        label: assetCount === 2 ? `${w}:${w2}` : `[${pairLabel}] ${w}:${w2}`
+      });
     }
   }
   return results;

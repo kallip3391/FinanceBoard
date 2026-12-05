@@ -348,6 +348,15 @@ export default function MobileVolatilityDashboard({
   return (
     <div style={{ maxWidth: "100vw", overflowX: "hidden" }} className="flex flex-col gap-0 bg-slate-50">
       <div className="flex flex-col gap-3 px-3 pt-3 pb-1" style={{ maxWidth: "100%" }}>
+        {/* 비로그인 안내 */}
+        {!user && (
+          <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-5 rounded-2xl text-sm text-center font-medium mt-2">
+            로그인 후 표준편차 분석을 이용할 수 있습니다.
+          </div>
+        )}
+
+        {user && (
+          <>
         {/* ── 상단 헤더 카드 & 백테스트/표준편차 이동 바 ── */}
         <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-slate-100 shadow-sm opacity-0 animate-feed-lift stagger-1">
           <div className="flex items-center gap-2 min-w-0">
@@ -387,15 +396,7 @@ export default function MobileVolatilityDashboard({
           </div>
         </div>
 
-        {/* 비로그인 안내 */}
-        {!user && (
-          <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-5 rounded-2xl text-sm text-center font-medium mt-1">
-            로그인 후 확인할 수 있습니다.
-          </div>
-        )}
-
         {/* ── 메인 통합 카드 ── */}
-        {user && (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3.5 space-y-3 opacity-0 animate-feed-lift stagger-2">
             {/* 섹션 타이틀 */}
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -1309,6 +1310,7 @@ export default function MobileVolatilityDashboard({
               </div>
             )}
           </div>
+          </>
         )}
       </div>
     </div>

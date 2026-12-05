@@ -496,7 +496,7 @@ export default function TransactionsPage() {
 
   const [isFilterFromCalendarOpen, setIsFilterFromCalendarOpen] = useState(false);
   const [isFilterToCalendarOpen, setIsFilterToCalendarOpen] = useState(false);
-  const [isFilterTypeDropdownOpen, setIsFilterTypeDropdownOpen] = useState(false);
+  const [, setIsFilterTypeDropdownOpen] = useState(false);
   const [isFilterStockDropdownOpen, setIsFilterStockDropdownOpen] = useState(false);
 
   const filterDateFromRef = useRef(null);
@@ -692,9 +692,16 @@ export default function TransactionsPage() {
   }, [isTransactionsLoading]);
 
   // 사용자 데이터 로드
+  const refreshDivTxRef = useRef(refreshTransactions);
+  const divTxCountRef = useRef(dividendTransactions.length);
   useEffect(() => {
-    if (user && dividendTransactions.length === 0) {
-      refreshTransactions();
+    refreshDivTxRef.current = refreshTransactions;
+    divTxCountRef.current = dividendTransactions.length;
+  });
+
+  useEffect(() => {
+    if (user && divTxCountRef.current === 0) {
+      refreshDivTxRef.current?.();
     }
   }, [user]);
 
@@ -712,6 +719,16 @@ export default function TransactionsPage() {
     setCurrentPage(1);
   }, [searchQuery, currencyFilter, sortBy, activeFilters.dateFrom, activeFilters.dateTo, activeFilters.type]);
 
+  const divKeyActionsRef = useRef({});
+  useEffect(() => {
+    divKeyActionsRef.current = {
+      closeAlert,
+      confirmDelete,
+      confirmStockDelete,
+      confirmAccountDelete
+    };
+  });
+
   // 모달 키보드 이벤트 핸들러 (확인창 엔터/스페이스, 삭제창 엔터/ESC, 취소 ESC)
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -719,7 +736,7 @@ export default function TransactionsPage() {
       if (e.key === 'Escape') {
         if (alertModal.isOpen) {
           e.preventDefault();
-          closeAlert();
+          divKeyActionsRef.current.closeAlert?.();
           return;
         }
         if (deleteConfirm.isOpen) {
@@ -763,7 +780,7 @@ export default function TransactionsPage() {
       if (e.key === 'Enter' || e.key === ' ') {
         if (alertModal.isOpen) {
           e.preventDefault();
-          closeAlert();
+          divKeyActionsRef.current.closeAlert?.();
         }
       }
 
@@ -771,13 +788,13 @@ export default function TransactionsPage() {
       if (e.key === 'Enter') {
         if (deleteConfirm.isOpen) {
           e.preventDefault();
-          confirmDelete();
+          divKeyActionsRef.current.confirmDelete?.();
         } else if (stockDeleteConfirm.isOpen) {
           e.preventDefault();
-          confirmStockDelete();
+          divKeyActionsRef.current.confirmStockDelete?.();
         } else if (accountDeleteConfirm.isOpen) {
           e.preventDefault();
-          confirmAccountDelete();
+          divKeyActionsRef.current.confirmAccountDelete?.();
         }
       }
     };
@@ -900,16 +917,16 @@ export default function TransactionsPage() {
       if (toolbarDateToRef.current && !toolbarDateToRef.current.contains(event.target) && (!toolbarDateToBtnRef.current || !toolbarDateToBtnRef.current.contains(event.target))) {
         setIsToolbarToCalendarOpen(false);
       }
-      if (isFilterFromCalendarOpen && filterFromCalendarRef.current && !filterFromCalendarRef.current.contains(event.target) && (!filterDateFromRef.current || !filterDateFromRef.current.contains(event.target))) {
+      if (filterFromCalendarRef.current && !filterFromCalendarRef.current.contains(event.target) && (!filterDateFromRef.current || !filterDateFromRef.current.contains(event.target))) {
         setIsFilterFromCalendarOpen(false);
       }
-      if (isFilterToCalendarOpen && filterToCalendarRef.current && !filterToCalendarRef.current.contains(event.target) && (!filterDateToRef.current || !filterDateToRef.current.contains(event.target))) {
+      if (filterToCalendarRef.current && !filterToCalendarRef.current.contains(event.target) && (!filterDateToRef.current || !filterDateToRef.current.contains(event.target))) {
         setIsFilterToCalendarOpen(false);
       }
-      if (isFilterTypeDropdownOpen && filterTypeDropdownRef.current && !filterTypeDropdownRef.current.contains(event.target)) {
+      if (filterTypeDropdownRef.current && !filterTypeDropdownRef.current.contains(event.target)) {
         setIsFilterTypeDropdownOpen(false);
       }
-      if (isFilterStockDropdownOpen && filterStockDropdownRef.current && !filterStockDropdownRef.current.contains(event.target)) {
+      if (filterStockDropdownRef.current && !filterStockDropdownRef.current.contains(event.target)) {
         setIsFilterStockDropdownOpen(false);
       }
     };

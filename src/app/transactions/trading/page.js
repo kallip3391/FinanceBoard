@@ -534,7 +534,7 @@ export default function TransactionsPage() {
   }, [activeFilters.dateTo]);
 
   // 날짜 입력 변경 (숫자만, 최대 8자리)
-  const handleDateInputChange = (val, type) => {
+  const handleDateInputChange = useCallback((val, type) => {
     const clean = val.replace(/[^0-9]/g, '').slice(0, 8);
     if (type === 'from') {
       setInputDateFrom(clean);
@@ -572,10 +572,10 @@ export default function TransactionsPage() {
         }
       }
     }
-  };
+  }, [dateFromError, dateToError]);
 
   // 포커스 시: 기존 날짜가 있으면 하이픈 제거 후 숫자만 표시하여 편리하게 수정
-  const handleDateInputFocus = (type, e) => {
+  const handleDateInputFocus = useCallback((type, e) => {
     if (type === 'from') {
       const clean = (inputDateFrom || '').replace(/[^0-9]/g, '');
       setInputDateFrom(clean);
@@ -584,10 +584,10 @@ export default function TransactionsPage() {
       setInputDateTo(clean);
     }
     e.target.select?.();
-  };
+  }, [inputDateFrom, inputDateTo]);
 
   // 커밋 (블러, 엔터, 탭): 8자리 포맷팅 및 조회, 8자리가 아니면 숫자 유지 및 X로 닫을 수 있는 확인 창 표시
-  const handleDateInputCommit = (type) => {
+  const handleDateInputCommit = useCallback((type) => {
     setIsToolbarFromCalendarOpen(false);
     setIsToolbarToCalendarOpen(false);
     const rawVal = (type === 'from' ? inputDateFrom : inputDateTo) || '';
@@ -654,10 +654,10 @@ export default function TransactionsPage() {
       setInputDateTo(clean);
       setDateToError('8자리 숫자로 입력해주세요 (예: 20261112)');
     }
-  };
+  }, [inputDateFrom, inputDateTo]);
 
   // 엔터 및 탭 키 처리 (시작일에서 탭/엔터 시 종료일 입력창으로 이동)
-  const handleDateInputKeyDown = (e, type) => {
+  const handleDateInputKeyDown = useCallback((e, type) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       handleDateInputCommit(type);
@@ -675,7 +675,7 @@ export default function TransactionsPage() {
         handleDateInputCommit(type);
       }
     }
-  };
+  }, [handleDateInputCommit]);
 
   // 툴바 날짜 및 종목명 검색어 초기화 (회오리 버튼)
   const handleClearDateAndSearch = () => {
@@ -907,13 +907,19 @@ export default function TransactionsPage() {
   }, [isTransactionsLoading]);
 
   // 사용자 데이터 로드
+  const otherTxCount = (otherTransactions || []).length;
+  const refreshTradeTxRef = useRef(refreshTransactions);
+  useEffect(() => {
+    refreshTradeTxRef.current = refreshTransactions;
+  });
+
   useEffect(() => {
     if (user) {
-      if (domesticTransactions.length === 0 && overseasTransactions.length === 0 && (otherTransactions || []).length === 0) {
-        refreshTransactions();
+      if (domesticTransactions.length === 0 && overseasTransactions.length === 0 && otherTxCount === 0) {
+        refreshTradeTxRef.current?.();
       }
     }
-  }, [user, domesticTransactions.length, overseasTransactions.length, (otherTransactions || []).length]);
+  }, [user, domesticTransactions.length, overseasTransactions.length, otherTxCount]);
 
   // 환율 조회
   useEffect(() => {
@@ -992,6 +998,16 @@ export default function TransactionsPage() {
     isCurrencyDropdownOpen, isSearchDropdownOpen
   ]);
 
+  const tradeKeyActionsRef = useRef({});
+  useEffect(() => {
+    tradeKeyActionsRef.current = {
+      closeAlert,
+      confirmDelete,
+      confirmStockDelete,
+      confirmAccountDelete
+    };
+  });
+
   // 모달 키보드 이벤트 핸들러 (확인창 엔터/스페이스, 삭제창 엔터/ESC, 취소 ESC)
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -999,7 +1015,7 @@ export default function TransactionsPage() {
       if (e.key === 'Escape') {
         if (alertModal.isOpen) {
           e.preventDefault();
-          closeAlert();
+          tradeKeyActionsRef.current.closeAlert?.();
           return;
         }
         if (deleteConfirm.isOpen) {
@@ -1038,7 +1054,7 @@ export default function TransactionsPage() {
       if (e.key === 'Enter' || e.key === ' ') {
         if (alertModal.isOpen) {
           e.preventDefault();
-          closeAlert();
+          tradeKeyActionsRef.current.closeAlert?.();
         }
       }
 
@@ -1046,13 +1062,13 @@ export default function TransactionsPage() {
       if (e.key === 'Enter') {
         if (deleteConfirm.isOpen) {
           e.preventDefault();
-          confirmDelete();
+          tradeKeyActionsRef.current.confirmDelete?.();
         } else if (stockDeleteConfirm.isOpen) {
           e.preventDefault();
-          confirmStockDelete();
+          tradeKeyActionsRef.current.confirmStockDelete?.();
         } else if (accountDeleteConfirm.isOpen) {
           e.preventDefault();
-          confirmAccountDelete();
+          tradeKeyActionsRef.current.confirmAccountDelete?.();
         }
       }
     };
@@ -1061,9 +1077,9 @@ export default function TransactionsPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [alertModal.isOpen, deleteConfirm.isOpen, stockDeleteConfirm.isOpen, accountDeleteConfirm.isOpen, isModalOpen, isAccountModalOpen, isStockModalOpen]);
 
-  const showAlert = (title, message, type = 'error', focusRef = null) => {
+  const showAlert = useCallback((title, message, type = 'error', focusRef = null) => {
     setAlertModal({ isOpen: true, title, message, type, focusRef });
-  };
+  }, []);
 
   const closeAlert = () => {
     const { focusRef } = alertModal;
@@ -2886,7 +2902,14 @@ export default function TransactionsPage() {
     accountNameById,
     handleEdit,
     handleDelete,
-    toggleModal
+    toggleModal,
+    dateFromError,
+    dateToError,
+    exchangeRates,
+    handleDateInputChange,
+    handleDateInputCommit,
+    handleDateInputFocus,
+    handleDateInputKeyDown
   ]);
 
   return (

@@ -42,11 +42,16 @@ export default function AdminApprovalModal({ isOpen, onClose }) {
     }
   };
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
   useEffect(() => {
     const handleKeyDown = (e) => {
       // 확인 팝업이 열려있지 않을 때만 ESC로 메인 모달 닫기
       if (e.key === "Escape" && isOpen && !successModal.show) {
-        onClose();
+        onCloseRef.current?.();
       }
     };
     

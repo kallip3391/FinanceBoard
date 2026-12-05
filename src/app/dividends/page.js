@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import Image from "next/image";
 import { ChevronDown, Sprout, Calendar, CheckCircle, X } from "lucide-react";
 import {
    BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Legend
@@ -45,15 +46,17 @@ const StockLogo = React.memo(function StockLogo({ code, name, isKRW }) {
 
   return (
     <div className="w-9 h-9 rounded-lg shrink-0 overflow-hidden flex items-center justify-center bg-slate-100/60">
-      <img
+      <Image
         src={logoUrl}
         alt={name || cleanCode}
+        width={36}
+        height={36}
+        unoptimized
         onError={() => {
           if (logoUrl) failedImageUrls.add(logoUrl);
           setHasError(true);
         }}
         className="w-full h-full object-cover rounded-lg"
-        loading="lazy"
       />
     </div>
   );
