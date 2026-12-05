@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useRef, useMemo } from "react";
+import Link from "next/link";
 import Image from "next/image";
-import { useAppNavigation } from "@/contexts/NavigationContext";
 import {
   Filter,
   RotateCcw,
@@ -136,7 +136,6 @@ function MobileTransactionList({
   }, [transactions, currentPage]);
 
   // 상단 탭 네비게이션 제어 (< 국내 >)
-  const { navigate } = useAppNavigation();
   const currentIndex = Math.max(0, TABS.findIndex((t) => t.key === type));
   const currentTab = TABS[currentIndex] || TABS[0];
   const canGoPrev = currentIndex > 0;
@@ -313,14 +312,13 @@ function MobileTransactionList({
               {/* 우측: < 매매 > 화살표로 매매 <-> 배당 이동 */}
               <div className="flex items-center gap-1">
                 {canGoPrev ? (
-                  <button
-                    type="button"
-                    onClick={() => navigate(TABS[currentIndex - 1].href)}
+                  <Link
+                    href={TABS[currentIndex - 1].href}
                     className="p-1 text-slate-600 hover:text-slate-900 active:scale-90 transition-all cursor-pointer"
                     aria-label="이전 탭"
                   >
                     <ChevronLeft size={18} strokeWidth={2.5} />
-                  </button>
+                  </Link>
                 ) : (
                   <button
                     disabled
@@ -336,14 +334,13 @@ function MobileTransactionList({
                 </span>
 
                 {canGoNext ? (
-                  <button
-                    type="button"
-                    onClick={() => navigate(TABS[currentIndex + 1].href)}
+                  <Link
+                    href={TABS[currentIndex + 1].href}
                     className="p-1 text-slate-600 hover:text-slate-900 active:scale-90 transition-all cursor-pointer"
                     aria-label="다음 탭"
                   >
                     <ChevronRight size={18} strokeWidth={2.5} />
-                  </button>
+                  </Link>
                 ) : (
                   <button
                     disabled

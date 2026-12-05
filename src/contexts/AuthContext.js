@@ -183,21 +183,6 @@ export function AuthProvider({ children }) {
         }
 
         const { data: { session } } = await supabase.auth.getSession();
-
-        if (typeof window !== 'undefined') {
-          const hasAuthHash =
-            window.location.hash &&
-            (window.location.hash.includes('access_token') ||
-              window.location.hash.includes('refresh_token') ||
-              window.location.hash.includes('error'));
-          const hasAuthQuery =
-            window.location.search &&
-            (window.location.search.includes('code=') ||
-              window.location.search.includes('error='));
-          if (hasAuthHash || hasAuthQuery) {
-            window.history.replaceState(null, '', '/');
-          }
-        }
         
         const isManualLogin = typeof window !== 'undefined' && 
                               sessionStorage.getItem('is_manual_login') === 'true';
@@ -248,20 +233,6 @@ export function AuthProvider({ children }) {
         // 로그인 관련 이벤트는 handleSession에서 걸러짐
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
           await handleSession(session, event);
-          if (typeof window !== 'undefined') {
-            const hasAuthHash =
-              window.location.hash &&
-              (window.location.hash.includes('access_token') ||
-                window.location.hash.includes('refresh_token') ||
-                window.location.hash.includes('error'));
-            const hasAuthQuery =
-              window.location.search &&
-              (window.location.search.includes('code=') ||
-                window.location.search.includes('error='));
-            if (hasAuthHash || hasAuthQuery) {
-              window.history.replaceState(null, '', '/');
-            }
-          }
         }
       }
     );
@@ -306,7 +277,7 @@ export function AuthProvider({ children }) {
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin
+        redirectTo: `${window.location.origin}/holdings`
       }
     });
   };

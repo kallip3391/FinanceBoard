@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { useAppNavigation } from "@/contexts/NavigationContext";
+import Link from "next/link";
 import { useAnimatedDataModal } from "@/hooks/useAnimatedModal";
 import {
   Search,
@@ -215,7 +215,6 @@ export default function MobileBacktestDashboard({
   isMounted,
   showAlert
 }) {
-  const { navigate } = useAppNavigation();
   // 3, 4, 5번 결과 화면 슬라이드 인덱스 (0: KPI 카드, 1: 자산 성장 추이 & 낙폭, 2: 연도별 수익률 비교)
   const [resultSlide, setResultSlide] = useState(0);
   const [isRebalOpen, setIsRebalOpen] = useState(false);
@@ -495,15 +494,14 @@ export default function MobileBacktestDashboard({
                 <span className="text-[14px] font-black text-slate-800 tracking-tight min-w-[46px] text-center select-none">
                   백테스트
                 </span>
-                <button
-                  type="button"
-                  onClick={() => navigate("/volatility")}
+                <Link
+                  href="/volatility"
                   className="p-1 text-slate-600 hover:text-slate-900 active:scale-90 transition-all cursor-pointer"
                   aria-label="변동성 분석으로 이동"
                   title="변동성 분석으로 이동"
                 >
                   <ChevronRight size={18} strokeWidth={2.5} />
-                </button>
+                </Link>
               </div>
             </div>
 

@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { LayoutDashboard, List, Sprout, LineChart } from "lucide-react";
-import { useAppNavigation } from "@/contexts/NavigationContext";
 
 const tabs = [
   { name: "대시보드", href: "/holdings", icon: LayoutDashboard },
@@ -25,7 +26,7 @@ const getActiveColorClass = (tabHref, pathname) => {
 };
 
 export default function MobileBottomNav({ onNavigate }) {
-  const { activePath: pathname, navigate } = useAppNavigation();
+  const pathname = usePathname();
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-50 h-16 mobile-only">
@@ -37,14 +38,11 @@ export default function MobileBottomNav({ onNavigate }) {
           (tab.href === "/dividends" && pathname.startsWith("/trades")) ||
           (tab.href === "/backtest" && (pathname.startsWith("/volatility") || pathname.startsWith("/analysis") || pathname.startsWith("/risk-return")));
         return (
-          <button
-            type="button"
+          <Link
             key={tab.name}
-            onClick={() => {
-              navigate(tab.href);
-              onNavigate?.();
-            }}
-            className={`flex-1 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+            href={tab.href}
+            onClick={() => onNavigate?.()}
+            className={`flex-1 flex flex-col items-center justify-center gap-1 transition-colors ${
               isActive ? getActiveColorClass(tab.href, pathname) : "text-slate-400"
             }`}
           >
@@ -52,7 +50,7 @@ export default function MobileBottomNav({ onNavigate }) {
             <span className={`text-[11px] font-medium ${isActive ? "font-bold" : ""}`}>
               {tab.name}
             </span>
-          </button>
+          </Link>
         );
       })}
     </nav>
