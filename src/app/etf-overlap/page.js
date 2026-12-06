@@ -20,7 +20,7 @@ const RECENT_STORAGE_KEY = "fb_etf_overlap_recent_v1";
 const DEFAULT_RECENT_ETFS = [
   { code: "360750", symbol: "360750.KS", name: "TIGER 미국S&P500", isDom: true, currency: "KRW" },
   { code: "SCHD", symbol: "SCHD", name: "Schwab U.S. Dividend Equity ETF", isDom: false, currency: "USD" },
-  { code: "TLT", symbol: "TLT", name: "iShares 20+ Year Treasury Bond ETF", isDom: false, currency: "USD" }
+  { code: "QQQ", symbol: "QQQ", name: "Invesco QQQ Trust", isDom: false, currency: "USD" }
 ];
 
 const SECTOR_BADGE_STYLES = {
@@ -49,6 +49,25 @@ const getEtfLabel = (etf) => (etf?.isDom ? (etf.name || etf.code) : etf?.code ||
 const getShortEtfLabel = (etf, maxLen = 9) => {
   const lbl = getEtfLabel(etf);
   return lbl.length > maxLen ? `${lbl.slice(0, maxLen)}…` : lbl;
+};
+
+const NON_EQUITY_CODES = new Set([
+  "TLT", "IEF", "SHY", "SGOV", "BIL", "BND", "AGG", "LQD", "HYG", "TIP",
+  "EDV", "VGLT", "VGIT", "VGSH", "TMF", "TMV", "GLD", "IAU", "SLV", "USO", "DBC"
+]);
+const NON_EQUITY_NAME_RE = /bond|treasury|fixed income|high yield|municipal|commodity|gold|silver|채권|국채|미국채|회사채|통안채|단기채|금현물|원자재/i;
+
+const isUnsupportedNonEquityEtf = (code, name) =>
+  NON_EQUITY_CODES.has(String(code || "").toUpperCase()) ||
+  NON_EQUITY_NAME_RE.test(String(name || ""));
+
+const DOMESTIC_ETF_NAME_RE = /\b(KODEX|TIGER|ACE|RISE|KBSTAR|SOL|HANARO|ARIRANG|PLUS|KOSEF|TIMEFOLIO|KIWOOM|KOACT|WON|WOORI|1Q|BNK|FOCUS|TREX|UNICORN|VITA|TRUSTON|KCGI|HK|ETF|ETN)\b|마이다스|메리츠|히어로즈|에셋플러스|파워|마이티|다올|우리/i;
+
+const isIndividualStockItem = (item, isDom, displayName) => {
+  const qt = String(item?.quoteType || "").toUpperCase();
+  if (qt && qt !== "ETF") return true;
+  if (isDom && displayName && !DOMESTIC_ETF_NAME_RE.test(displayName)) return true;
+  return false;
 };
 
 function OverlapIcon({ size = 22, className = "" }) {
@@ -200,7 +219,14 @@ export default function EtfOverlapPage() {
     isOpen: isStockTooltipOpen,
     isClosing: isStockTooltipClosing
   } = useAnimatedDataModal(hoveredStockTooltip, 150);
+  const [errorPopup, setErrorPopup] = useState(null);
+  const {
+    data: activeErrorPopup,
+    isOpen: isErrorPopupOpen,
+    isClosing: isErrorPopupClosing
+  } = useAnimatedDataModal(errorPopup, 150);
 
+  const runBtnContainerRef = useRef(null);
   const searchContainerRef = useRef(null);
   const searchInputRef = useRef(null);
   const removeTimerRef = useRef(null);
@@ -211,6 +237,21 @@ export default function EtfOverlapPage() {
       if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!errorMsg) {
+      setErrorPopup(null);
+      return;
+    }
+    const rect = runBtnContainerRef.current?.getBoundingClientRect();
+    setErrorPopup({
+      message: errorMsg,
+      top: rect ? rect.top + 8 : window.innerHeight - 100,
+      left: rect ? rect.left + rect.width / 2 : window.innerWidth / 2
+    });
+    const timer = setTimeout(() => setErrorMsg(""), 5000);
+    return () => clearTimeout(timer);
+  }, [errorMsg]);
 
   // 최근 조회 종목 localStorage 로드
   useEffect(() => {
@@ -303,6 +344,7 @@ export default function EtfOverlapPage() {
 
   const addEtf = useCallback((item) => {
     const rawCode = String(item.code || item.symbol || "").replace(/\.(KS|KQ)$/i, "").toUpperCase();
+    const displayName = item.name || rawCode;
     const isDom = Boolean(
       item.isDom ||
       item.currency === "KRW" ||
@@ -310,6 +352,16 @@ export default function EtfOverlapPage() {
       item.market === "KOSPI" ||
       item.market === "KOSDAQ"
     );
+    if (isIndividualStockItem(item, isDom, displayName)) {
+      setErrorMsg(`'${displayName}'은(는) 개별 종목으로, ETF 구성종목 비교를 지원하지 않습니다.`);
+      setIsSearchOpen(false);
+      return;
+    }
+    if (isUnsupportedNonEquityEtf(rawCode, displayName)) {
+      setErrorMsg(`'${displayName}'은(는) 채권·원자재 등 비주식형 ETF로, 주식 구성종목 비교를 지원하지 않습니다.`);
+      setIsSearchOpen(false);
+      return;
+    }
 
     setSelectedEtfs((prev) => {
       if (prev.length >= 3) {
@@ -730,15 +782,9 @@ export default function EtfOverlapPage() {
                 </div>
               </div>
 
-              {errorMsg && (
-                <div className="px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-center gap-1.5">
-                  <AlertCircle size={13} className="shrink-0" />
-                  <span className="truncate" title={errorMsg}>{errorMsg}</span>
-                </div>
-              )}
-
               {/* 실행 버튼 */}
               <div
+                ref={runBtnContainerRef}
                 className="mt-auto pt-3 border-t border-slate-100"
                 onMouseEnter={(e) => {
                   if (selectedEtfs.length < 2) {
@@ -1841,6 +1887,25 @@ export default function EtfOverlapPage() {
           >
             <AlertCircle size={13} className="text-amber-400 shrink-0" />
             <span>2개 이상 종목을 추가하세요</span>
+            <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {isMounted && isErrorPopupOpen && activeErrorPopup && createPortal(
+        <div
+          className="fixed z-[9999] -translate-x-1/2 -translate-y-full pb-2 transition-[top,left] duration-150 ease-out cursor-pointer"
+          style={{ top: activeErrorPopup.top - 4, left: activeErrorPopup.left }}
+          onClick={() => setErrorMsg("")}
+        >
+          <div
+            className={`relative bg-slate-900/95 text-white text-xs px-3.5 py-2 rounded-xl shadow-2xl backdrop-blur-md border border-rose-500/40 flex items-start gap-2 max-w-[320px] sm:max-w-[360px] font-bold leading-snug ${
+              isErrorPopupClosing ? "animate-tooltip-out" : "animate-tooltip-in"
+            }`}
+          >
+            <AlertCircle size={14} className="text-rose-400 shrink-0 mt-0.5" />
+            <span>{activeErrorPopup.message}</span>
             <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
           </div>
         </div>,

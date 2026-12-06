@@ -85,6 +85,7 @@ export async function GET(request) {
             name,
             market,
             symbol,
+            quoteType: item.quoteType || '',
             currency: isKorean ? 'KRW' : 'USD'
           };
         }).filter(Boolean);

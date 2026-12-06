@@ -310,12 +310,24 @@ async function fetchOverseasEtfHoldings(etfInput) {
 
   const holdings = Array.from(holdingsMap.values()).sort((a, b) => b.weight - a.weight);
   const resolvedName = etfInput.name || yhData?.price?.longName || yhData?.price?.shortName || symbol;
+  const quoteType = String(yhData?.price?.quoteType || '').toUpperCase();
+  const isIndividualStock = Boolean(quoteType && quoteType !== 'ETF');
+  const bondPos = Number(yhData?.topHoldings?.bondPosition?.raw);
+  const categoryName = String(yhData?.fundProfile?.categoryName || '');
+  const isBondOrNonEquity = Boolean(
+    (Number.isFinite(bondPos) && bondPos > 0.5) ||
+    /bond|treasury|government|fixed income|credit|high yield|municipal|commodity|gold|silver|채권|국채|금현물|원자재/i.test(
+      `${categoryName} ${resolvedName}`
+    )
+  );
 
   const result = {
     code: symbol,
     symbol,
     name: resolvedName,
     isDom: false,
+    isIndividualStock,
+    isBondOrNonEquity,
     totalHoldings: saData?.totalHoldings || holdings.length,
     holdings,
     yahooSectors
@@ -361,8 +373,21 @@ export async function POST(request) {
 
     const emptyEtf = etfResults.find(e => !e.holdings || e.holdings.length === 0);
     if (emptyEtf) {
+      const label = emptyEtf.name || emptyEtf.code;
+      const isNonEquity = Boolean(
+        emptyEtf.isBondOrNonEquity ||
+        /bond|treasury|government|fixed income|credit|high yield|municipal|commodity|gold|silver|채권|국채|금현물|원자재/i.test(
+          label
+        )
+      );
       return NextResponse.json(
-        { error: `'${emptyEtf.name || emptyEtf.code}' ETF의 구성종목 데이터를 불러올 수 없습니다.` },
+        {
+          error: emptyEtf.isIndividualStock
+            ? `'${label}'은(는) 개별 종목으로, ETF 구성종목 비교를 지원하지 않습니다.`
+            : isNonEquity
+            ? `'${label}'은(는) 채권·원자재 등 비주식형 ETF로, 주식 구성종목 비교를 지원하지 않습니다.`
+            : `'${label}' ETF의 구성종목 데이터를 불러올 수 없습니다. (비주식형 ETF이거나 보유종목 데이터가 제공되지 않습니다.)`
+        },
         { status: 400 }
       );
     }
