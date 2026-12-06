@@ -1406,7 +1406,7 @@ export default function MobileBacktestDashboard({
                             </span>
                           )}
                           <span className="flex items-center gap-1">
-                            <span className="w-2.5 h-1 bg-slate-300 rounded-full" /> 총 투입원금
+                            <span className="w-3 border-t-2 border-dashed border-slate-400" /> 총 투입원금
                           </span>
                         </div>
                       </div>
@@ -1465,7 +1465,6 @@ export default function MobileBacktestDashboard({
                                   );
                                 }}
                               />
-                              <Line type="stepAfter" dataKey="invested" stroke="#cbd5e1" strokeWidth={1.5} dot={false} animationDuration={850} animationEasing="ease-out" />
                               {benchmarks.includes("SPY") && (
                                 <Line type="monotone" dataKey="spy" stroke="#ef4444" strokeWidth={1.8} dot={false} animationDuration={850} animationEasing="ease-out" />
                               )}
@@ -1473,6 +1472,7 @@ export default function MobileBacktestDashboard({
                                 <Line type="monotone" dataKey="qqq" stroke="#eab308" strokeWidth={1.8} dot={false} animationDuration={850} animationEasing="ease-out" />
                               )}
                               <Area type="monotone" dataKey="portfolio" stroke="#10b981" strokeWidth={2.2} fillOpacity={1} fill="url(#mColorPort)" animationDuration={850} animationEasing="ease-out" />
+                              <Line type="stepAfter" dataKey="invested" stroke="#94a3b8" strokeWidth={1.6} strokeDasharray="4 3" dot={false} animationDuration={850} animationEasing="ease-out" />
                             </AreaChart>
                           </ResponsiveContainer>
                         ) : (

@@ -18,7 +18,7 @@ export default function Sidebar({ isOpen, onClose }) {
     if (pathname === '/dividends' || pathname.startsWith('/trades') || pathname.startsWith('/settlement')) {
       setTimeout(() => setIsSettlementOpen(true), 0);
     }
-    if (pathname.startsWith('/volatility') || pathname.startsWith('/analysis') || pathname.startsWith('/backtest') || pathname.startsWith('/risk-return')) {
+    if (pathname.startsWith('/volatility') || pathname.startsWith('/analysis') || pathname.startsWith('/backtest') || pathname.startsWith('/risk-return') || pathname.startsWith('/etf-overlap')) {
       setTimeout(() => setIsAnalysisOpen(true), 0);
     }
   }, [pathname]);
@@ -56,7 +56,17 @@ export default function Sidebar({ isOpen, onClose }) {
       sublinks: [
         { name: "백테스트", href: "/backtest", icon: <Layers size={14} /> },
         { name: "변동성 분석", href: "/volatility", icon: <Activity size={14} /> },
-        { name: "리스크 · 리턴", href: "/risk-return", icon: <Compass size={14} /> }
+        { name: "리스크 · 리턴", href: "/risk-return", icon: <Compass size={14} /> },
+        {
+          name: "중복종목비교",
+          href: "/etf-overlap",
+          icon: (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <circle cx="9.5" cy="12" r="5.5" />
+              <circle cx="14.5" cy="12" r="5.5" />
+            </svg>
+          )
+        }
       ]
     },
   ];
@@ -118,7 +128,7 @@ export default function Sidebar({ isOpen, onClose }) {
                             href={sub.href}
                             key={sub.name}
                             onClick={onClose}
-                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-200 ${
+                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm whitespace-nowrap transition-all duration-200 ${
                               isSubActive
                                 ? "text-brand font-bold bg-brand/5"
                                 : "text-slate-500 hover:text-brand"

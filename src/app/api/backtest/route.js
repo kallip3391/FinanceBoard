@@ -169,7 +169,7 @@ export async function POST(request) {
       return NextResponse.json({ error: '포트폴리오 종목을 1개 이상 설정해 주세요.' }, { status: 400 });
     }
 
-    // 1. 야후 range 결정 (5y, 10y, max)
+    // 1. 야후 range 결정 (Day 0 직전 거래일 보정을 위해 1y/3y/5y는 여유분 포함 조회 후 기간 컷오프 적용)
     const range = period === '1y' ? '2y' : period === '3y' ? '4y' : period === '10y' ? '10y' : period === 'max' ? 'max' : '6y';
 
     // 2. 환율(KRW=X), 벤치마크(SPY, QQQ), 포트폴리오 종목들 일별 시세 병렬 수집
@@ -240,9 +240,24 @@ export async function POST(request) {
       });
     }
 
-    // 4. 공통 거래일 리스트 추출 헬퍼 함수
+    // 4. 선택 기간(1y/3y/5y/10y/max) 기준 시작일 계산 및 공통 거래일 리스트 추출 헬퍼 함수
+    const getPeriodStartDate = (p) => {
+      if (p === 'max') return '2000-01-01';
+      const years = p === '1y' ? 1 : p === '3y' ? 3 : p === '5y' ? 5 : p === '10y' ? 10 : 5;
+      let maxDateStr = '';
+      for (const hist of historyMaps.values()) {
+        for (const d of hist.keys()) {
+          if (d > maxDateStr) maxDateStr = d;
+        }
+      }
+      const base = maxDateStr ? new Date(`${maxDateStr}T00:00:00Z`) : new Date();
+      base.setUTCFullYear(base.getUTCFullYear() - years);
+      return base.toISOString().split('T')[0];
+    };
+    const periodStartDate = getPeriodStartDate(period);
+
     const getCommonDatesInfo = (portList) => {
-      let lDate = '2000-01-01';
+      let lDate = periodStartDate;
       let lSym = '';
       let lItem = null;
       portList.forEach(p => {
@@ -739,7 +754,7 @@ export async function POST(request) {
         rQqq,
         spyTotalReturn: Number(spyTotalReturn.toFixed(1)),
         qqqTotalReturn: Number(qqqTotalReturn.toFixed(1)),
-        commonStartDate: latestInceptionDate,
+        commonStartDate: candidateDates[0] || latestInceptionDate,
         limitingSymbol,
         limitingCode,
         limitingIsDomestic,

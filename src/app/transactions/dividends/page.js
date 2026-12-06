@@ -2072,7 +2072,11 @@ export default function TransactionsPage() {
                               {displayName}
                             </p>
                             <div className="flex items-center gap-1 mt-1">
-                              <span className="font-mono text-slate-400 font-medium text-[11px] w-[62px] shrink-0 truncate">
+                              <span
+                                className={`font-mono font-semibold text-[11px] w-[62px] shrink-0 truncate ${
+                                  isKRW ? "text-blue-600" : "text-amber-600"
+                                }`}
+                              >
                                 {formatStockCode(code)}
                               </span>
                               <span

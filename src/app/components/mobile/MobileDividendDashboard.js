@@ -1290,8 +1290,14 @@ export default function MobileDividendDashboard({
                             {/* 2행: 종목코드+배지 (좌), 외화 손익+수익률 (중), 원화 수익률 (우) 동일 라인 - 대시보드 폰트 스타일 일치 */}
                             <div className="flex justify-between items-center mt-1 text-[11px] leading-tight">
                               {/* 좌: 종목코드(7자리 고정폭) + 국내/해외 구분 */}
-                              <div className="flex items-center gap-0 shrink-0 text-slate-400 font-medium">
-                                <span className="font-mono text-slate-400 w-[7ch] shrink-0 truncate">{item.code}</span>
+                              <div className="flex items-center gap-0 shrink-0 font-medium">
+                                <span
+                                  className={`font-mono font-semibold w-[7ch] shrink-0 truncate ${
+                                    isKRW ? "text-blue-600" : "text-amber-600"
+                                  }`}
+                                >
+                                  {item.code}
+                                </span>
                                 <span
                                   className={`text-[9px] font-bold px-1 py-0.5 rounded border shrink-0 text-center leading-none ${
                                     isKRW
@@ -1471,7 +1477,11 @@ export default function MobileDividendDashboard({
                       <div className="flex items-center justify-between mt-1 text-[11px] leading-tight">
                         {/* 좌: 종목코드(7자리 고정폭) + 국내/해외 구분 */}
                         <div className="flex items-center gap-0 shrink-0">
-                          <span className="font-mono text-slate-400 w-[7ch] shrink-0 truncate">
+                          <span
+                            className={`font-mono font-semibold w-[7ch] shrink-0 truncate ${
+                              isKRW ? "text-blue-600" : "text-amber-600"
+                            }`}
+                          >
                             {stockCode}
                           </span>
                           <span
@@ -1596,8 +1606,14 @@ export default function MobileDividendDashboard({
                           {/* 2행: 종목코드+배지 (좌), 외화 손익+수익률 (중), 원화 수익률 (우) 동일 라인 - 대시보드 폰트 스타일 일치 */}
                           <div className="flex justify-between items-center mt-1 text-[11px] leading-tight">
                             {/* 좌: 코드(7자리 고정폭) + 국내/해외 구분 */}
-                            <div className="flex items-center gap-0 shrink-0 text-slate-400 font-medium">
-                              <span className="font-mono text-slate-400 w-[7ch] shrink-0 truncate">{tradeModalData.code}</span>
+                            <div className="flex items-center gap-0 shrink-0 font-medium">
+                              <span
+                                className={`font-mono font-semibold w-[7ch] shrink-0 truncate ${
+                                  isModalKRW ? "text-blue-600" : "text-amber-600"
+                                }`}
+                              >
+                                {tradeModalData.code}
+                              </span>
                               <span
                                 className={`text-[9px] font-bold px-1 py-0.5 rounded border shrink-0 text-center leading-none ${
                                   isModalKRW

@@ -653,9 +653,13 @@ export default function MobileDashboard() {
 
                           {/* 2행: 종목코드+구분+수량 (좌) & 손익 (우) */}
                           <div className="flex justify-between items-center mt-1 text-[11px] leading-tight gap-1.5">
-                            <div className="flex items-center gap-0 shrink-0 text-slate-400 font-medium">
+                            <div className="flex items-center gap-0 shrink-0 font-medium">
                               {/* 1. 종목코드 (7자리 고정폭) */}
-                              <span className="font-mono text-slate-400 w-[7ch] shrink-0 truncate">
+                              <span
+                                className={`font-mono font-semibold w-[7ch] shrink-0 truncate ${
+                                  isKRW ? 'text-blue-600' : 'text-amber-600'
+                                }`}
+                              >
                                 {formatStockCode(h.code)}
                               </span>
 

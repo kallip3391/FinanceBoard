@@ -1141,7 +1141,11 @@ export default function DividendsPage() {
                         <div className="flex items-center justify-between mt-1 text-[12px] leading-tight">
                           {/* 좌: 종목코드(고정폭) + 국내/해외 구분 배지 */}
                           <div className="flex items-center gap-1 shrink-0">
-                            <span className="font-mono text-slate-400 font-medium w-[62px] shrink-0 truncate">
+                            <span
+                              className={`font-mono font-semibold w-[62px] shrink-0 truncate ${
+                                isKRW ? "text-blue-600" : "text-amber-600"
+                              }`}
+                            >
                               {stockCode}
                             </span>
                             <span
@@ -1357,7 +1361,11 @@ export default function DividendsPage() {
                                     <div className="flex items-center justify-between mt-1 text-[12px] leading-tight">
                                       {/* 좌: 종목코드(고정폭) + 국내/해외 구분 배지 */}
                                       <div className="flex items-center gap-1 shrink-0">
-                                        <span className="font-mono text-slate-400 font-medium w-[62px] shrink-0 truncate">
+                                        <span
+                                          className={`font-mono font-semibold w-[62px] shrink-0 truncate ${
+                                            isKRW ? "text-blue-600" : "text-amber-600"
+                                          }`}
+                                        >
                                           {stockCode}
                                         </span>
                                         <span

@@ -689,7 +689,7 @@ const BacktestDashboard = memo(function BacktestDashboard({
                   </span>
                 )}
                 <span className="flex items-center gap-1.5">
-                  <span className="w-3 h-1 bg-slate-300 rounded-sm" /> 총 투입원금
+                  <span className="w-3.5 border-t-2 border-dashed border-slate-400" /> 총 투입원금
                 </span>
               </div>
             </div>
@@ -752,8 +752,6 @@ const BacktestDashboard = memo(function BacktestDashboard({
                         />
                       )}
                     />
-                    {/* 총 투입원금 선 */}
-                    <Line key={`inv-${executedConfig?.executedAt || 'init'}`} type="stepAfter" dataKey="invested" stroke="#cbd5e1" strokeWidth={1.5} dot={false} animationDuration={900} animationEasing="ease-out" />
                     {/* S&P 500 (원화 환산) */}
                     {benchmarks.includes("SPY") && (
                       <Line
@@ -782,6 +780,18 @@ const BacktestDashboard = memo(function BacktestDashboard({
                     )}
                     {/* 내 포트폴리오 */}
                     <Area key={`port-${executedConfig?.executedAt || 'init'}`} type="monotone" dataKey="portfolio" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#colorPort)" animationDuration={1000} animationEasing="ease-out" />
+                    {/* 총 투입원금 선 (초기투자금 + 월적립금 누적, 차트 톤과 어울리는 부드러운 회색 점선) */}
+                    <Line
+                      key={`inv-${executedConfig?.executedAt || 'init'}`}
+                      type="stepAfter"
+                      dataKey="invested"
+                      stroke="#94a3b8"
+                      strokeWidth={1.75}
+                      strokeDasharray="4 4"
+                      dot={false}
+                      animationDuration={900}
+                      animationEasing="ease-out"
+                    />
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (

@@ -2677,23 +2677,33 @@ export default function TransactionsPage() {
                               {displayName}
                             </p>
                             <div className="flex items-center gap-1 mt-1">
-                              <span className="font-mono text-slate-400 font-medium text-[11px] w-[62px] shrink-0 truncate">
-                                {formatStockCode(code)}
-                              </span>
                               {(() => {
                                 const rowType = getStockType(tx);
                                 return (
-                                  <span
-                                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md border shrink-0 text-center leading-none ${
-                                      rowType === 'OTHER'
-                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                        : rowType === 'OVERSEAS'
-                                        ? "bg-amber-50 text-amber-700 border-amber-200"
-                                        : "bg-blue-50 text-blue-600 border-blue-200"
-                                    }`}
-                                  >
-                                    {rowType === 'OTHER' ? "기타" : rowType === 'OVERSEAS' ? "해외" : "국내"}
-                                  </span>
+                                  <>
+                                    <span
+                                      className={`font-mono font-semibold text-[11px] w-[62px] shrink-0 truncate ${
+                                        rowType === 'OTHER'
+                                          ? "text-emerald-600"
+                                          : rowType === 'OVERSEAS'
+                                          ? "text-amber-600"
+                                          : "text-blue-600"
+                                      }`}
+                                    >
+                                      {formatStockCode(code)}
+                                    </span>
+                                    <span
+                                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md border shrink-0 text-center leading-none ${
+                                        rowType === 'OTHER'
+                                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                          : rowType === 'OVERSEAS'
+                                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                                          : "bg-blue-50 text-blue-600 border-blue-200"
+                                      }`}
+                                    >
+                                      {rowType === 'OTHER' ? "기타" : rowType === 'OVERSEAS' ? "해외" : "국내"}
+                                    </span>
+                                  </>
                                 );
                               })()}
                             </div>

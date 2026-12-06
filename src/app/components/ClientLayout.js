@@ -28,6 +28,7 @@ function LayoutShell({ children }) {
           "/volatility",
           "/backtest",
           "/risk-return",
+          "/etf-overlap",
         ];
         if (!authorizedPaths.includes(pathname)) return;
         const fixedElements = document.querySelectorAll(".fixed.inset-0");

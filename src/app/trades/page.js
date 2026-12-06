@@ -1201,7 +1201,15 @@ export default function TradesPnLPage() {
                               {item.name}
                             </p>
                             <div className="flex items-center gap-1 mt-1">
-                              <span className="font-mono text-slate-400 font-medium text-[11px] w-[62px] shrink-0 truncate">
+                              <span
+                                className={`font-mono font-semibold text-[11px] w-[62px] shrink-0 truncate ${
+                                  item.txType === 'OTHER'
+                                    ? "text-amber-700"
+                                    : item.isKRW
+                                    ? "text-blue-600"
+                                    : "text-emerald-700"
+                                }`}
+                              >
                                 {formatStockCode(item.code)}
                               </span>
                               <span

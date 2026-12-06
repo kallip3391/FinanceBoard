@@ -2307,7 +2307,13 @@ export default function HoldingsPage() {
                              <div className="flex-1 min-w-0">
                                <div className="font-bold text-slate-800 truncate mb-0.5" title={h.name}>{h.name}</div>
                                <div className="flex items-center gap-1.5">
-                                 <span className="text-[12px] text-slate-400 font-mono truncate">{formatStockCode(h.code)}</span>
+                                 <span className={`text-[12px] font-mono font-semibold truncate ${
+                                   isOther
+                                     ? "text-emerald-600"
+                                     : isKRW
+                                     ? "text-blue-600"
+                                     : "text-amber-600"
+                                 }`}>{formatStockCode(h.code)}</span>
                                  <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 leading-tight ${
                                    isOther
                                      ? "bg-emerald-50 text-emerald-700 border-emerald-300"
@@ -2518,7 +2524,15 @@ export default function HoldingsPage() {
                                   {h.name}
                                 </p>
                                 <div className="flex items-center gap-1 mt-1">
-                                  <span className="font-mono text-slate-400 font-medium text-[11px] w-[62px] shrink-0 truncate">
+                                  <span
+                                    className={`font-mono font-semibold text-[11px] w-[62px] shrink-0 truncate ${
+                                      isOther
+                                        ? "text-emerald-600"
+                                        : isKRW
+                                        ? "text-blue-600"
+                                        : "text-amber-600"
+                                    }`}
+                                  >
                                     {formatStockCode(h.code)}
                                   </span>
                                   <span
