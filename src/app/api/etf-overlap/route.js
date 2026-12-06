@@ -14,7 +14,7 @@ const HOLDINGS_CACHE_TTL = 6 * 60 * 60 * 1000;
 let yahooCrumbCache = { cookie: '', crumb: '', timestamp: 0 };
 const CRUMB_TTL = 30 * 60 * 1000;
 
-const ETF_PALETTE = ['#0284c7', '#10b981', '#f59e0b'];
+const ETF_PALETTE = ['#8b5cf6', '#10b981', '#f59e0b'];
 
 const SECTOR_COLOR_MAP = {
   'IT': '#0284c7',
@@ -410,6 +410,7 @@ export async function POST(request) {
     };
 
     // 4. ETF별 중복 vs 고유 비중 (각 종목에 대해 타 ETF와 겹치는 최대 비중 합산)
+    const getEtfLabel = (etf) => (etf.isDom ? (etf.name || etf.code) : etf.code);
     const uniqueSplit = etfResults.map((etf, i) => {
       let ovSum = 0;
       for (const u of universe) {
@@ -427,6 +428,7 @@ export async function POST(request) {
       const uniquePct = Number(Math.max(0, 100 - overlapPct).toFixed(1));
       return {
         code: etf.code,
+        label: getEtfLabel(etf),
         overlapPct,
         uniquePct,
         color: etf.color
@@ -477,7 +479,7 @@ export async function POST(request) {
       top10Rows.reduce((acc, r) => acc + r.ov, 0).toFixed(1)
     );
 
-    // 6. 주요 중복 섹터 분포 (상위 4개)
+    // 6. 주요 중복 섹터 분포 (상위 6개)
     const sectorMap = new Map();
     for (const r of overlappingRows) {
       const sec = r.sector || '기타';
@@ -491,7 +493,7 @@ export async function POST(request) {
       }))
       .filter(s => s.pct > 0)
       .sort((a, b) => b.pct - a.pct)
-      .slice(0, 4);
+      .slice(0, 6);
 
     // 7. 벤 다이어그램 및 요약 KPI 조합
     const hasDom = etfResults.some(e => e.isDom);
@@ -523,14 +525,14 @@ export async function POST(request) {
         leftOnly: `${leftOnlyPct}%`,
         overlap: `${p12.pct}%`,
         rightOnly: `${rightOnlyPct}%`,
-        leftCount: `${e1OnlyCount}개 고유`,
-        overlapCount: `${p12.count}개 공통`,
-        rightCount: `${e2OnlyCount}개 고유`
+        leftCount: `${e1OnlyCount}종목`,
+        overlapCount: `${p12.count}종목`,
+        rightCount: `${e2OnlyCount}종목`
       };
       dist = [
-        { label: `${e1.code} 단독 보유`, val: `${e1OnlyCount}종목`, color: e1.color },
+        { label: `${getEtfLabel(e1)} 단독`, val: `${e1OnlyCount}종목`, color: e1.color },
         { label: '양쪽 공통 중복', val: `${p12.count}종목`, color: '#0f766e' },
-        { label: `${e2.code} 단독 보유`, val: `${e2OnlyCount}종목`, color: e2.color }
+        { label: `${getEtfLabel(e2)} 단독`, val: `${e2OnlyCount}종목`, color: e2.color }
       ];
     } else {
       const p12 = pairOverlap(0, 1);
@@ -544,7 +546,11 @@ export async function POST(request) {
         p12: `${p12.pct}%`,
         p13: `${p13.pct}%`,
         p23: `${p23.pct}%`,
-        center: `${centerPct}%`
+        center: `${centerPct}%`,
+        solo: etfResults.map((_, idx) => ({
+          pct: `${uniqueSplit[idx]?.uniquePct ?? 0}%`,
+          count: `${soloCounts[idx] ?? 0}종목`
+        }))
       };
 
       const totalSolo = soloCounts.reduce((a, b) => a + b, 0);
@@ -587,6 +593,7 @@ export async function POST(request) {
     return NextResponse.json({
       etfs: etfResults.map(e => ({
         code: e.code,
+        label: getEtfLabel(e),
         symbol: e.symbol,
         name: e.name,
         isDom: e.isDom,
@@ -595,7 +602,7 @@ export async function POST(request) {
         color: e.color
       })),
       summary: {
-        badge: etfResults.map(e => e.code).join(' · '),
+        badge: etfResults.map(getEtfLabel).join(' · '),
         scope: scopeLabel,
         overlap: `${overallOverlapPct}%`,
         count: `${displayOverlapCount}종목`,

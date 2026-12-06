@@ -14,7 +14,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useAnimatedDataModal } from "@/hooks/useAnimatedModal";
 
-const ETF_COLORS = ["#0284c7", "#10b981", "#f59e0b"];
+const ETF_COLORS = ["#8b5cf6", "#10b981", "#f59e0b"];
 const RECENT_STORAGE_KEY = "fb_etf_overlap_recent_v1";
 
 const DEFAULT_RECENT_ETFS = [
@@ -45,6 +45,12 @@ const TOP_OV_STYLES = [
 
 const TOP_RANK_COLORS = ["text-rose-700", "text-amber-700", "text-sky-700"];
 
+const getEtfLabel = (etf) => (etf?.isDom ? (etf.name || etf.code) : etf?.code || "");
+const getShortEtfLabel = (etf, maxLen = 9) => {
+  const lbl = getEtfLabel(etf);
+  return lbl.length > maxLen ? `${lbl.slice(0, maxLen)}…` : lbl;
+};
+
 function OverlapIcon({ size = 22, className = "" }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className={className}>
@@ -54,12 +60,122 @@ function OverlapIcon({ size = 22, className = "" }) {
   );
 }
 
+function AnimatedRollingNumber({
+  value,
+  duration = 450,
+  delay = 0,
+  decimals = 0,
+  showSign = false,
+  suffix = "",
+  emptyText = "-",
+  animateOnMount = true,
+  useGrouping = true
+}) {
+  const spanRef = useRef(null);
+  const hasVal = value != null && !Number.isNaN(Number(value));
+  const prevValueRef = useRef(animateOnMount ? 0 : (hasVal ? Number(value) : null));
+  const isFirstMountRef = useRef(true);
+
+  const format = useCallback(
+    (val) => {
+      if (val == null || Number.isNaN(Number(val))) return emptyText;
+      const num = Number(val);
+      let formattedNum = "";
+      if (decimals > 0) {
+        formattedNum = useGrouping
+          ? num.toLocaleString(undefined, {
+              minimumFractionDigits: decimals,
+              maximumFractionDigits: decimals
+            })
+          : num.toFixed(decimals);
+      } else {
+        const rounded = Math.round(num);
+        formattedNum = useGrouping ? rounded.toLocaleString() : String(rounded);
+      }
+      const sign = showSign && num > 0 ? "+" : "";
+      return `${sign}${formattedNum}${suffix}`;
+    },
+    [decimals, showSign, suffix, emptyText, useGrouping]
+  );
+
+  useEffect(() => {
+    if (value == null || Number.isNaN(Number(value))) {
+      if (spanRef.current) spanRef.current.textContent = emptyText;
+      prevValueRef.current = null;
+      return;
+    }
+
+    const endVal = Number(value);
+
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      if (!animateOnMount) {
+        if (spanRef.current) spanRef.current.textContent = format(endVal);
+        prevValueRef.current = endVal;
+        return;
+      }
+      prevValueRef.current = 0;
+    }
+
+    const startVal = prevValueRef.current != null ? prevValueRef.current : endVal;
+    if (startVal === endVal) {
+      if (spanRef.current) spanRef.current.textContent = format(endVal);
+      return;
+    }
+
+    let startTime = null;
+    let animationFrame = null;
+    let delayTimer = null;
+
+    const startAnim = () => {
+      const step = (timestamp) => {
+        if (!startTime) startTime = timestamp;
+        const progress = Math.min((timestamp - startTime) / duration, 1);
+        const easeProgress = 1 - (1 - progress) * (1 - progress);
+        const current = startVal + (endVal - startVal) * easeProgress;
+        prevValueRef.current = current;
+
+        if (spanRef.current) {
+          spanRef.current.textContent = format(current);
+        }
+
+        if (progress < 1) {
+          animationFrame = requestAnimationFrame(step);
+        } else {
+          if (spanRef.current) spanRef.current.textContent = format(endVal);
+          prevValueRef.current = endVal;
+        }
+      };
+      animationFrame = requestAnimationFrame(step);
+    };
+
+    if (delay > 0) {
+      if (spanRef.current) spanRef.current.textContent = format(startVal);
+      delayTimer = setTimeout(startAnim, delay);
+    } else {
+      startAnim();
+    }
+
+    return () => {
+      if (delayTimer) clearTimeout(delayTimer);
+      if (animationFrame) cancelAnimationFrame(animationFrame);
+    };
+  }, [value, duration, delay, animateOnMount, emptyText, format]);
+
+  const initialNum = hasVal ? (animateOnMount ? 0 : Number(value)) : null;
+  return <span ref={spanRef}>{format(initialNum)}</span>;
+}
+
 export default function EtfOverlapPage() {
   const { user } = useAuth();
 
   const [selectedEtfs, setSelectedEtfs] = useState([]);
   const [recentEtfs, setRecentEtfs] = useState(DEFAULT_RECENT_ETFS);
   const [resultData, setResultData] = useState(null);
+  const [chartRunSeq, setChartRunSeq] = useState(0);
+  const [summaryPhase, setSummaryPhase] = useState("initial");
+  const [summaryAnimAlt, setSummaryAnimAlt] = useState(false);
+  const hasResultRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -298,7 +414,11 @@ export default function EtfOverlapPage() {
         setErrorMsg(json.error || "ETF 중복 분석 중 오류가 발생했습니다.");
         return;
       }
+      setSummaryPhase(hasResultRef.current ? "update" : "initial");
+      hasResultRef.current = true;
+      setSummaryAnimAlt((prev) => !prev);
       setResultData(json);
+      setChartRunSeq((prev) => prev + 1);
       if (Array.isArray(json.etfs)) {
         setSelectedEtfs((prev) =>
           prev.map((item) => {
@@ -320,14 +440,23 @@ export default function EtfOverlapPage() {
   const summary = resultData?.summary;
   const resultEtfs = resultData?.etfs || selectedEtfs;
   const uniqueSplit = resultData?.uniqueSplit || [];
-  const activeSectors = (resultData?.sectors || []).filter((s) => s.pct > 0).slice(0, 4);
-  const emptySectorCount = Math.max(0, 4 - activeSectors.length);
+  const activeSectors = (resultData?.sectors || []).filter((s) => s.pct > 0).slice(0, 6);
+  const emptySectorCount = Math.max(0, 6 - activeSectors.length);
   const rows = resultData?.rows || [];
 
   return (
     <div className="w-full max-w-[1680px] mx-auto px-4 py-4 md:p-0 space-y-6 animate-fade-in text-slate-800">
-      {/* 1. 최상단 페이지 헤더 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-page-slide">
+      {/* 모바일 비로그인 안내 (다른 화면과 동일한 모바일 전용 뷰) */}
+      {!user && (
+        <div className="mobile-only-block w-full">
+          <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-5 rounded-2xl text-sm text-center font-medium mt-2">
+            로그인 후 ETF 중복 종목 분석을 이용할 수 있습니다.
+          </div>
+        </div>
+      )}
+
+      {/* 1. 최상단 페이지 헤더 (모바일 비로그인 시 숨김) */}
+      <div className={`${!user ? "desktop-only" : "flex"} flex-col md:flex-row md:items-center justify-between gap-4 animate-page-slide`}>
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shadow-md shadow-teal-500/20 shrink-0">
             <OverlapIcon size={22} />
@@ -462,7 +591,7 @@ export default function EtfOverlapPage() {
                           key={`empty-${i}`}
                           className="h-[54px] shrink-0 px-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 flex items-center justify-between text-[11px] font-medium text-slate-400 animate-fade-in"
                         >
-                          <span>{i + 1}번 ETF (선택 안됨)</span>
+                          <span>+ 대상종목 {i + 1}</span>
                           <span className="text-[10px] font-bold text-slate-300">비어있음</span>
                         </div>
                       );
@@ -653,11 +782,24 @@ export default function EtfOverlapPage() {
                   <BarChart2 size={15} className="text-teal-600" />
                   <span>중복 분석 요약</span>
                 </h2>
-                {resultData && (
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg border bg-slate-50 border-slate-200 font-mono text-slate-700 truncate max-w-[170px]">
-                    {summary?.badge || selectedEtfs.map((e) => e.code).join(" · ")}
-                  </span>
-                )}
+                {resultData && (() => {
+                  const headerAnimClass = summaryAnimAlt ? "animate-header-switch-alt" : "animate-header-switch";
+                  return (
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border bg-slate-50 border-slate-200 font-mono truncate max-w-[170px] ${headerAnimClass}`}
+                      title={summary?.badge || resultEtfs.map(getEtfLabel).join(" · ")}
+                    >
+                      {resultEtfs.map((etf, idx) => (
+                        <span key={etf.code || idx}>
+                          {idx > 0 && <span className="text-slate-400"> · </span>}
+                          <span className={etf.isDom ? "text-blue-600" : "text-amber-600"}>
+                            {etf.code}
+                          </span>
+                        </span>
+                      ))}
+                    </span>
+                  );
+                })()}
               </div>
 
               {!resultData ? (
@@ -669,56 +811,97 @@ export default function EtfOverlapPage() {
                     <strong className="text-slate-600">종목분석 실행하기</strong>를 눌러주세요.
                   </div>
                 </div>
-              ) : (
+              ) : (() => {
+                const isInitialSummary = summaryPhase === "initial";
+                const headerAnimClass = summaryAnimAlt ? "animate-header-switch-alt" : "animate-header-switch";
+                const overlapVal = summary?.overlap ? parseFloat(summary.overlap) : null;
+                const countVal = summary?.count ? parseInt(summary.count, 10) : null;
+                const top10Val = summary?.top10 ? parseFloat(summary.top10) : null;
+                return (
                 <>
-                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-teal-50 border border-teal-200 text-[10.5px]">
+                  <div
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-teal-50 border border-teal-200 text-[10.5px] ${
+                      isInitialSummary ? "animate-header-switch" : ""
+                    }`}
+                    style={isInitialSummary ? { animationDelay: "0.08s" } : undefined}
+                  >
                     <span className="font-bold text-teal-800">비교 기준 :</span>
-                    <span className="font-mono font-bold text-teal-900 truncate">
+                    <span className={`font-mono font-bold text-teal-900 truncate ${!isInitialSummary ? headerAnimClass : ""}`}>
                       {summary?.scope || "분석 대기 중"}
                     </span>
                   </div>
 
                   <div className="flex-1 min-h-0 grid grid-cols-2 grid-rows-3 gap-2 tabular-nums">
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0">
+                    <div
+                      className={`p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0 ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.16s" } : undefined}
+                    >
                       <div className="text-[10.5px] font-bold text-slate-500">전체 중복 비중</div>
                       <div className="text-base font-black text-teal-600 text-right truncate">
-                        {summary?.overlap || "-"}
+                        <AnimatedRollingNumber value={overlapVal} delay={isInitialSummary ? 160 : 0} duration={450} decimals={1} suffix="%" />
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0">
+                    <div
+                      className={`p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0 ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.16s" } : undefined}
+                    >
                       <div className="text-[10.5px] font-bold text-slate-500">중복 종목 수</div>
                       <div className="text-base font-black text-slate-900 text-right truncate">
-                        {summary?.count || "-"}
+                        <AnimatedRollingNumber value={countVal} delay={isInitialSummary ? 160 : 0} duration={450} decimals={0} suffix="종목" />
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0">
+                    <div
+                      className={`p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0 ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.24s" } : undefined}
+                    >
                       <div className="text-[10.5px] font-bold text-slate-500">상위 10개 중복합</div>
                       <div className="text-base font-black text-sky-600 text-right truncate">
-                        {summary?.top10 || "-"}
+                        <AnimatedRollingNumber value={top10Val} delay={isInitialSummary ? 240 : 0} duration={450} decimals={1} suffix="%" />
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0">
+                    <div
+                      className={`p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0 ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.24s" } : undefined}
+                    >
                       <div className="text-[10.5px] font-bold text-slate-500">포트폴리오 분산도</div>
                       <div
-                        className="text-[15px] font-black text-right truncate"
+                        className={`text-[15px] font-black text-right truncate ${!isInitialSummary ? headerAnimClass : ""}`}
                         style={{ color: summary?.levelHex || "#64748b" }}
                       >
                         {summary?.level || "-"}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0">
+                    <div
+                      className={`p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0 ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.32s" } : undefined}
+                    >
                       <div className="text-[10.5px] font-bold text-slate-500">최대 중복 종목</div>
                       <div
-                        className="text-[13.5px] font-black text-slate-800 text-right truncate"
+                        className={`text-[13.5px] font-black text-slate-800 text-right truncate ${!isInitialSummary ? headerAnimClass : ""}`}
                         title={summary?.maxStock || "-"}
                       >
                         {summary?.maxStock || "-"}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0">
+                    <div
+                      className={`p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between min-w-0 ${
+                        isInitialSummary ? "animate-metric-pop" : ""
+                      }`}
+                      style={isInitialSummary ? { animationDelay: "0.32s" } : undefined}
+                    >
                       <div className="text-[10.5px] font-bold text-slate-500">최대 중복 섹터</div>
                       <div
-                        className="text-[13.5px] font-black text-sky-600 text-right truncate"
+                        className={`text-[13.5px] font-black text-sky-600 text-right truncate ${!isInitialSummary ? headerAnimClass : ""}`}
                         title={summary?.maxSector || "-"}
                       >
                         {summary?.maxSector || "-"}
@@ -726,7 +909,8 @@ export default function EtfOverlapPage() {
                     </div>
                   </div>
                 </>
-              )}
+                );
+              })()}
             </section>
           </div>
 
@@ -817,7 +1001,7 @@ export default function EtfOverlapPage() {
               </div>
 
               {resultData ? (
-                <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
+                <div key={`viz-grid-${chartRunSeq}`} className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
                   {/* 좌측 서브패널: 벤 다이어그램 + 분포 요약 */}
                   <div className="bg-slate-50/85 border border-slate-100 rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 min-h-0">
                     <div className="flex items-center justify-between gap-2 text-xs font-black text-slate-700">
@@ -831,232 +1015,515 @@ export default function EtfOverlapPage() {
 
                     <div className="flex-1 min-h-0 flex items-center justify-center">
                       {resultData.venn && resultEtfs.length >= 2 && (
-                        <svg viewBox="0 0 380 220" className="w-full max-w-[360px] h-full max-h-[210px]">
+                        <svg viewBox="42 18 296 184" className="w-full max-w-[460px] h-full max-h-[300px]">
+                          <defs>
+                            <radialGradient id="vennGrad0" cx="38%" cy="35%" r="68%">
+                              <stop offset="0%" stopColor={resultEtfs[0].color} stopOpacity="0.26" />
+                              <stop offset="100%" stopColor={resultEtfs[0].color} stopOpacity="0.06" />
+                            </radialGradient>
+                            <radialGradient id="vennGrad1" cx="62%" cy="35%" r="68%">
+                              <stop offset="0%" stopColor={resultEtfs[1].color} stopOpacity="0.26" />
+                              <stop offset="100%" stopColor={resultEtfs[1].color} stopOpacity="0.06" />
+                            </radialGradient>
+                            <linearGradient id="lensGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                              <stop offset="0%" stopColor="#14b8a6" stopOpacity="0.14" />
+                              <stop offset="100%" stopColor="#0d9488" stopOpacity="0.22" />
+                            </linearGradient>
+                            <clipPath id="leftCircleClip">
+                              <circle cx="136" cy="110" r="82" />
+                            </clipPath>
+                            <filter id="vennShadow" x="-12%" y="-12%" width="124%" height="124%">
+                              <feDropShadow dx="0" dy="5" stdDeviation="6" floodColor="#0f172a" floodOpacity="0.07" />
+                            </filter>
+                            <filter id="pillShadow" x="-20%" y="-20%" width="140%" height="150%">
+                              <feDropShadow dx="0" dy="4" stdDeviation="6" floodColor="#0f172a" floodOpacity="0.09" />
+                            </filter>
+                          </defs>
+
+                          {/* 좌/우 ETF 원 */}
                           <circle
                             cx="136"
                             cy="110"
                             r="82"
-                            fill={resultEtfs[0].color}
-                            fillOpacity="0.16"
+                            fill="url(#vennGrad0)"
                             stroke={resultEtfs[0].color}
-                            strokeWidth="2.2"
+                            strokeOpacity="0.78"
+                            strokeWidth="1.9"
+                            filter="url(#vennShadow)"
+                            className="animate-venn-circle"
                           />
                           <circle
                             cx="244"
                             cy="110"
                             r="82"
-                            fill={resultEtfs[1].color}
-                            fillOpacity="0.16"
+                            fill="url(#vennGrad1)"
                             stroke={resultEtfs[1].color}
-                            strokeWidth="2.2"
+                            strokeOpacity="0.78"
+                            strokeWidth="1.9"
+                            filter="url(#vennShadow)"
+                            className="animate-venn-circle"
+                            style={{ animationDelay: "100ms" }}
                           />
-                          <ellipse cx="190" cy="110" rx="26" ry="54" fill="#0d9488" fillOpacity="0.15" />
+                          {/* 정확한 기하학적 교집합 렌즈 하이라이트 */}
+                          <circle
+                            cx="244"
+                            cy="110"
+                            r="82"
+                            clipPath="url(#leftCircleClip)"
+                            fill="url(#lensGrad)"
+                            className="opacity-0 animate-fade-in"
+                            style={{ animationDelay: "260ms" }}
+                          />
 
-                          <text x="98" y="92" textAnchor="middle" fontSize="11.5" fontWeight="800" fill={resultEtfs[0].color}>
-                            {resultEtfs[0].code} 고유
-                          </text>
-                          <text x="98" y="114" textAnchor="middle" fontSize="18" fontWeight="900" fill="#0f172a">
-                            {resultData.venn.leftOnly}
-                          </text>
-                          <text x="98" y="131" textAnchor="middle" fontSize="10" fontWeight="700" fill="#64748b">
-                            {resultData.venn.leftCount}
-                          </text>
+                          {[
+                            {
+                              etf: resultEtfs[0],
+                              x: 95,
+                              only: resultData.venn.leftOnly,
+                              count: resultData.venn.leftCount,
+                              delay: "180ms",
+                              alignRight: false,
+                            },
+                            {
+                              etf: resultEtfs[1],
+                              x: 285,
+                              only: resultData.venn.rightOnly,
+                              count: resultData.venn.rightCount,
+                              delay: "240ms",
+                              alignRight: true,
+                            },
+                          ].map((item, idx) => {
+                            const w = Math.max(30, String(item.count || "").length * 5.8 + 6);
+                            return (
+                              <g
+                                key={item.etf.code || idx}
+                                className="opacity-0 animate-fade-in cursor-default"
+                                style={{ animationDelay: item.delay }}
+                                onMouseEnter={(e) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setHoveredStockTooltip({
+                                    name: item.etf.name || item.etf.code,
+                                    code: item.etf.code,
+                                    isDomestic: item.etf.isDom,
+                                    alignRight: item.alignRight,
+                                    top: rect.top,
+                                    left: item.alignRight ? rect.right : rect.left,
+                                  });
+                                }}
+                                onMouseLeave={() => setHoveredStockTooltip(null)}
+                              >
+                                <rect
+                                  x={item.x - 46}
+                                  y="76"
+                                  width="92"
+                                  height="64"
+                                  rx="8"
+                                  fill="transparent"
+                                />
+                                <text
+                                  x={item.x}
+                                  y="90"
+                                  textAnchor="middle"
+                                  fontSize="9.5"
+                                  fontWeight="800"
+                                  fill={item.etf.color}
+                                >
+                                  {getShortEtfLabel(item.etf, 11)}
+                                </text>
+                                <text
+                                  x={item.x}
+                                  y="113"
+                                  textAnchor="middle"
+                                  fontSize="15.5"
+                                  fontWeight="900"
+                                  fill="#0f172a"
+                                  style={{ letterSpacing: "-0.02em" }}
+                                >
+                                  {item.only}
+                                </text>
+                                <rect
+                                  x={item.x - w / 2}
+                                  y="122"
+                                  width={w}
+                                  height="14"
+                                  rx="4"
+                                  fill={item.etf.color}
+                                  fillOpacity="0.12"
+                                  stroke={item.etf.color}
+                                  strokeOpacity="0.45"
+                                  strokeWidth="0.9"
+                                />
+                                <text
+                                  x={item.x}
+                                  y="131.5"
+                                  textAnchor="middle"
+                                  fontSize="8.5"
+                                  fontWeight="800"
+                                  fill={item.etf.color}
+                                >
+                                  {item.count}
+                                </text>
+                              </g>
+                            );
+                          })}
 
-                          <rect x="152" y="79" width="76" height="62" rx="12" fill="#0f766e" />
-                          <text x="190" y="97" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ccfbf1">
-                            중복 비중
-                          </text>
-                          <text x="190" y="117" textAnchor="middle" fontSize="17" fontWeight="900" fill="#ffffff">
-                            {resultData.venn.overlap}
-                          </text>
-                          <text x="190" y="132" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#99f6e4">
-                            {resultData.venn.overlapCount}
-                          </text>
+                          {/* 중앙 중복 텍스트 (박스 없이 교집합 렌즈 위에 자연스럽게 배치) */}
+                          <g className="animate-rr-dot-enter" style={{ animationDelay: "300ms" }}>
+                            <text x="190" y="90" textAnchor="middle" fontSize="10.5" fontWeight="800" fill="#0f766e">
+                              중복
+                            </text>
+                            <text x="190" y="113" textAnchor="middle" fontSize="15.5" fontWeight="900" fill="#0f172a" style={{ letterSpacing: "-0.02em" }}>
+                              {resultData.venn.overlap}
+                            </text>
+                            {(() => {
+                              const w = Math.max(30, String(resultData.venn.overlapCount || "").length * 5.8 + 6);
+                              return (
+                                <rect
+                                  x={190 - w / 2}
+                                  y="122"
+                                  width={w}
+                                  height="14"
+                                  rx="4"
+                                  fill="#0d9488"
+                                  fillOpacity="0.12"
+                                  stroke="#0d9488"
+                                  strokeOpacity="0.45"
+                                  strokeWidth="0.9"
+                                />
+                              );
+                            })()}
+                            <text x="190" y="131.5" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#0f766e">
+                              {resultData.venn.overlapCount}
+                            </text>
+                          </g>
 
-                          <text x="282" y="92" textAnchor="middle" fontSize="11.5" fontWeight="800" fill={resultEtfs[1].color}>
-                            {resultEtfs[1].code} 고유
-                          </text>
-                          <text x="282" y="114" textAnchor="middle" fontSize="18" fontWeight="900" fill="#0f172a">
-                            {resultData.venn.rightOnly}
-                          </text>
-                          <text x="282" y="131" textAnchor="middle" fontSize="10" fontWeight="700" fill="#64748b">
-                            {resultData.venn.rightCount}
-                          </text>
+                          {/* 2종목 우측 원은 위 map에서 렌더링 */}
                         </svg>
                       )}
 
                       {resultData.venn3 && resultEtfs.length >= 3 && (
-                        <svg viewBox="0 0 380 230" className="w-full max-w-[360px] h-full max-h-[215px]">
+                        <svg viewBox="10 6 360 226" className="w-full max-w-[480px] h-full max-h-[300px]">
+                          <defs>
+                            <radialGradient id="venn3Grad0" cx="35%" cy="35%" r="68%">
+                              <stop offset="0%" stopColor={resultEtfs[0].color} stopOpacity="0.24" />
+                              <stop offset="100%" stopColor={resultEtfs[0].color} stopOpacity="0.06" />
+                            </radialGradient>
+                            <radialGradient id="venn3Grad1" cx="65%" cy="35%" r="68%">
+                              <stop offset="0%" stopColor={resultEtfs[1].color} stopOpacity="0.24" />
+                              <stop offset="100%" stopColor={resultEtfs[1].color} stopOpacity="0.06" />
+                            </radialGradient>
+                            <radialGradient id="venn3Grad2" cx="50%" cy="68%" r="68%">
+                              <stop offset="0%" stopColor={resultEtfs[2].color} stopOpacity="0.24" />
+                              <stop offset="100%" stopColor={resultEtfs[2].color} stopOpacity="0.06" />
+                            </radialGradient>
+                            <linearGradient id="center3PillGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#0d9488" />
+                              <stop offset="100%" stopColor="#047857" />
+                            </linearGradient>
+                            <filter id="venn3Shadow" x="-12%" y="-12%" width="124%" height="124%">
+                              <feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#0f172a" floodOpacity="0.06" />
+                            </filter>
+                          </defs>
                           <circle
                             cx="145"
                             cy="92"
                             r="74"
-                            fill={resultEtfs[0].color}
-                            fillOpacity="0.15"
+                            fill="url(#venn3Grad0)"
                             stroke={resultEtfs[0].color}
-                            strokeWidth="2.2"
+                            strokeOpacity="0.78"
+                            strokeWidth="1.9"
+                            filter="url(#venn3Shadow)"
+                            className="animate-venn-circle"
                           />
                           <circle
                             cx="235"
                             cy="92"
                             r="74"
-                            fill={resultEtfs[1].color}
-                            fillOpacity="0.15"
+                            fill="url(#venn3Grad1)"
                             stroke={resultEtfs[1].color}
-                            strokeWidth="2.2"
+                            strokeOpacity="0.78"
+                            strokeWidth="1.9"
+                            filter="url(#venn3Shadow)"
+                            className="animate-venn-circle"
+                            style={{ animationDelay: "90ms" }}
                           />
                           <circle
                             cx="190"
                             cy="148"
                             r="74"
-                            fill={resultEtfs[2].color}
-                            fillOpacity="0.15"
+                            fill="url(#venn3Grad2)"
                             stroke={resultEtfs[2].color}
-                            strokeWidth="2.2"
+                            strokeOpacity="0.78"
+                            strokeWidth="1.9"
+                            filter="url(#venn3Shadow)"
+                            className="animate-venn-circle"
+                            style={{ animationDelay: "180ms" }}
                           />
 
-                          <text x="106" y="64" textAnchor="middle" fontSize="12" fontWeight="900" fill={resultEtfs[0].color}>
-                            {resultEtfs[0].code}
-                          </text>
-                          <text x="106" y="79" textAnchor="middle" fontSize="10" fontWeight="700" fill="#64748b">
-                            {resultEtfs[0].totalHoldings}종목
-                          </text>
+                          {[
+                            { etf: resultEtfs[0], x: 106, yName: 58, yPct: 77, yBadge: 85, delay: "150ms" },
+                            { etf: resultEtfs[1], x: 274, yName: 58, yPct: 77, yBadge: 85, delay: "210ms" },
+                            { etf: resultEtfs[2], x: 190, yName: 172, yPct: 191, yBadge: 199, delay: "270ms" },
+                          ].map((item, idx) => {
+                            const soloPct =
+                              resultData.venn3.solo?.[idx]?.pct ??
+                              `${resultData.uniqueSplit?.[idx]?.uniquePct ?? 0}%`;
+                            const soloCount =
+                              resultData.venn3.solo?.[idx]?.count ??
+                              `${item.etf.totalHoldings}종목`;
+                            const w = Math.max(30, String(soloCount || "").length * 5.8 + 6);
+                            return (
+                              <g
+                                key={item.etf.code || idx}
+                                className="opacity-0 animate-fade-in cursor-default"
+                                style={{ animationDelay: item.delay }}
+                                onMouseEnter={(e) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const alignRight = item.x > 200;
+                                  setHoveredStockTooltip({
+                                    name: item.etf.name || item.etf.code,
+                                    code: item.etf.code,
+                                    isDomestic: item.etf.isDom,
+                                    alignRight,
+                                    top: rect.top,
+                                    left: alignRight ? rect.right : rect.left,
+                                  });
+                                }}
+                                onMouseLeave={() => setHoveredStockTooltip(null)}
+                              >
+                                <rect
+                                  x={item.x - 44}
+                                  y={item.yName - 13}
+                                  width="88"
+                                  height={item.yBadge + 17 - (item.yName - 13)}
+                                  rx="8"
+                                  fill="transparent"
+                                />
+                                <text
+                                  x={item.x}
+                                  y={item.yName}
+                                  textAnchor="middle"
+                                  fontSize="9.5"
+                                  fontWeight="800"
+                                  fill={item.etf.color}
+                                >
+                                  {getShortEtfLabel(item.etf, 10)}
+                                </text>
+                                <text
+                                  x={item.x}
+                                  y={item.yPct}
+                                  textAnchor="middle"
+                                  fontSize="13.5"
+                                  fontWeight="900"
+                                  fill="#0f172a"
+                                  style={{ letterSpacing: "-0.02em" }}
+                                >
+                                  {soloPct}
+                                </text>
+                                <rect
+                                  x={item.x - w / 2}
+                                  y={item.yBadge}
+                                  width={w}
+                                  height="14"
+                                  rx="4"
+                                  fill={item.etf.color}
+                                  fillOpacity="0.12"
+                                  stroke={item.etf.color}
+                                  strokeOpacity="0.45"
+                                  strokeWidth="0.9"
+                                />
+                                <text
+                                  x={item.x}
+                                  y={item.yBadge + 9.5}
+                                  textAnchor="middle"
+                                  fontSize="8.5"
+                                  fontWeight="800"
+                                  fill={item.etf.color}
+                                >
+                                  {soloCount}
+                                </text>
+                              </g>
+                            );
+                          })}
 
-                          <text x="274" y="64" textAnchor="middle" fontSize="12" fontWeight="900" fill={resultEtfs[1].color}>
-                            {resultEtfs[1].code}
-                          </text>
-                          <text x="274" y="79" textAnchor="middle" fontSize="10" fontWeight="700" fill="#64748b">
-                            {resultEtfs[1].totalHoldings}종목
-                          </text>
+                          {/* 쌍별 배지 (차트 밖 지시선 Callout) */}
+                          {[
+                            {
+                              key: "p12",
+                              delay: "290ms",
+                              points: "82,29 164,29 190,54",
+                              cx: 190,
+                              cy: 54,
+                              rectX: 14,
+                              rectY: 10,
+                              strokeColor: resultEtfs[0].color,
+                              textColor: resultEtfs[0].color,
+                              etfA: resultEtfs[0],
+                              etfB: resultEtfs[1],
+                              val: resultData.venn3.p12,
+                            },
+                            {
+                              key: "p13",
+                              delay: "340ms",
+                              points: "82,196 112,196 138,144",
+                              cx: 138,
+                              cy: 144,
+                              rectX: 14,
+                              rectY: 177,
+                              strokeColor: resultEtfs[2].color,
+                              textColor: resultEtfs[2].color,
+                              etfA: resultEtfs[0],
+                              etfB: resultEtfs[2],
+                              val: resultData.venn3.p13,
+                            },
+                            {
+                              key: "p23",
+                              delay: "390ms",
+                              points: "298,196 268,196 242,144",
+                              cx: 242,
+                              cy: 144,
+                              rectX: 298,
+                              rectY: 177,
+                              strokeColor: "#10b981",
+                              textColor: "#059669",
+                              etfA: resultEtfs[1],
+                              etfB: resultEtfs[2],
+                              val: resultData.venn3.p23,
+                            },
+                          ].map((c) => {
+                            const isZero = c.val === "0%" || c.val === "0.0%";
+                            const lineColor = isZero ? "#cbd5e1" : c.strokeColor;
+                            const labelColor = isZero ? "#94a3b8" : c.textColor;
+                            return (
+                              <g key={c.key} className="opacity-0 animate-fade-in" style={{ animationDelay: c.delay }}>
+                                <polyline
+                                  points={c.points}
+                                  fill="none"
+                                  stroke={lineColor}
+                                  strokeWidth="1.2"
+                                  strokeDasharray="3 2"
+                                />
+                                <circle cx={c.cx} cy={c.cy} r="2.6" fill={lineColor} />
+                                <g
+                                  className="cursor-default"
+                                  onMouseEnter={(e) => {
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    const alignRight = c.rectX > 200;
+                                    setHoveredStockTooltip({
+                                      pair: [c.etfA, c.etfB],
+                                      val: c.val,
+                                      alignRight,
+                                      top: rect.top,
+                                      left: alignRight ? rect.right : rect.left,
+                                    });
+                                  }}
+                                  onMouseLeave={() => setHoveredStockTooltip(null)}
+                                >
+                                  <rect
+                                    x={c.rectX}
+                                    y={c.rectY}
+                                    width="68"
+                                    height="38"
+                                    rx="8"
+                                    fill="#ffffff"
+                                    fillOpacity="0.95"
+                                    stroke={lineColor}
+                                    strokeOpacity="0.6"
+                                    strokeWidth="1.2"
+                                  />
+                                  <text
+                                    x={c.rectX + 7}
+                                    y={c.rectY + 11}
+                                    textAnchor="start"
+                                    fontSize="7.5"
+                                    fontWeight="800"
+                                    fill={labelColor}
+                                  >
+                                    · {getShortEtfLabel(c.etfA, 7)}
+                                  </text>
+                                  <text
+                                    x={c.rectX + 7}
+                                    y={c.rectY + 21}
+                                    textAnchor="start"
+                                    fontSize="7.5"
+                                    fontWeight="800"
+                                    fill={labelColor}
+                                  >
+                                    · {getShortEtfLabel(c.etfB, 7)}
+                                  </text>
+                                  <text
+                                    x={c.rectX + 34}
+                                    y={c.rectY + 33}
+                                    textAnchor="middle"
+                                    fontSize="9.5"
+                                    fontWeight="900"
+                                    fill={isZero ? "#94a3b8" : "#0f172a"}
+                                  >
+                                    {c.val}
+                                  </text>
+                                </g>
+                              </g>
+                            );
+                          })}
 
-                          <text x="190" y="196" textAnchor="middle" fontSize="12" fontWeight="900" fill={resultEtfs[2].color}>
-                            {resultEtfs[2].code}
-                          </text>
-                          <text x="190" y="210" textAnchor="middle" fontSize="10" fontWeight="700" fill="#64748b">
-                            {resultEtfs[2].totalHoldings}종목
-                          </text>
-
-                          {/* 쌍별 배지 */}
-                          <rect
-                            x="163"
-                            y="45"
-                            width="54"
-                            height="26"
-                            rx="8"
-                            fill="#ffffff"
-                            fillOpacity="0.95"
-                            stroke={resultData.venn3.p12 === "0%" || resultData.venn3.p12 === "0.0%" ? "#cbd5e1" : "#0284c7"}
-                            strokeWidth="1.3"
-                          />
-                          <text
-                            x="190"
-                            y="57"
-                            textAnchor="middle"
-                            fontSize="9"
-                            fontWeight="800"
-                            fill={resultData.venn3.p12 === "0%" || resultData.venn3.p12 === "0.0%" ? "#94a3b8" : "#0284c7"}
-                          >
-                            {resultEtfs[0].code}·{resultEtfs[1].code}
-                          </text>
-                          <text
-                            x="190"
-                            y="68"
-                            textAnchor="middle"
-                            fontSize="10.5"
-                            fontWeight="900"
-                            fill={resultData.venn3.p12 === "0%" || resultData.venn3.p12 === "0.0%" ? "#94a3b8" : "#0f172a"}
-                          >
-                            {resultData.venn3.p12}
-                          </text>
-
-                          <rect
-                            x="105"
-                            y="122"
-                            width="54"
-                            height="26"
-                            rx="8"
-                            fill="#ffffff"
-                            fillOpacity="0.95"
-                            stroke={resultData.venn3.p13 === "0%" || resultData.venn3.p13 === "0.0%" ? "#cbd5e1" : resultEtfs[2].color}
-                            strokeWidth="1.3"
-                          />
-                          <text
-                            x="132"
-                            y="134"
-                            textAnchor="middle"
-                            fontSize="9"
-                            fontWeight="800"
-                            fill={resultData.venn3.p13 === "0%" || resultData.venn3.p13 === "0.0%" ? "#94a3b8" : resultEtfs[2].color}
-                          >
-                            {resultEtfs[0].code}·{resultEtfs[2].code}
-                          </text>
-                          <text
-                            x="132"
-                            y="145"
-                            textAnchor="middle"
-                            fontSize="10.5"
-                            fontWeight="900"
-                            fill={resultData.venn3.p13 === "0%" || resultData.venn3.p13 === "0.0%" ? "#94a3b8" : "#0f172a"}
-                          >
-                            {resultData.venn3.p13}
-                          </text>
-
-                          <rect
-                            x="221"
-                            y="122"
-                            width="54"
-                            height="26"
-                            rx="8"
-                            fill="#ffffff"
-                            fillOpacity="0.95"
-                            stroke={resultData.venn3.p23 === "0%" || resultData.venn3.p23 === "0.0%" ? "#cbd5e1" : "#10b981"}
-                            strokeWidth="1.3"
-                          />
-                          <text
-                            x="248"
-                            y="134"
-                            textAnchor="middle"
-                            fontSize="9"
-                            fontWeight="800"
-                            fill={resultData.venn3.p23 === "0%" || resultData.venn3.p23 === "0.0%" ? "#94a3b8" : "#059669"}
-                          >
-                            {resultEtfs[1].code}·{resultEtfs[2].code}
-                          </text>
-                          <text
-                            x="248"
-                            y="145"
-                            textAnchor="middle"
-                            fontSize="10.5"
-                            fontWeight="900"
-                            fill={resultData.venn3.p23 === "0%" || resultData.venn3.p23 === "0.0%" ? "#94a3b8" : "#0f172a"}
-                          >
-                            {resultData.venn3.p23}
-                          </text>
-
-                          {/* 중앙 3종목 전체 교집합 */}
-                          <rect
-                            x="159"
-                            y="96"
-                            width="62"
-                            height="32"
-                            rx="10"
-                            fill={resultData.venn3.center === "0%" || resultData.venn3.center === "0.0%" ? "#64748b" : "#0f766e"}
-                          />
-                          <text x="190" y="109" textAnchor="middle" fontSize="9" fontWeight="700" fill="#e2e8f0">
-                            3종목 공통
-                          </text>
-                          <text x="190" y="123" textAnchor="middle" fontSize="12" fontWeight="900" fill="#ffffff">
-                            {resultData.venn3.center}
-                          </text>
+                          {/* 중앙 3종목 전체 교집합 -> 우측 상단 지시선 Callout */}
+                          {(() => {
+                            const isZero = resultData.venn3.center === "0%" || resultData.venn3.center === "0.0%";
+                            const lineColor = isZero ? "#cbd5e1" : "#0d9488";
+                            return (
+                              <g className="opacity-0 animate-fade-in" style={{ animationDelay: "420ms" }}>
+                                <polyline
+                                  points="298,29 252,29 190,111"
+                                  fill="none"
+                                  stroke={lineColor}
+                                  strokeWidth="1.2"
+                                  strokeDasharray="3 2"
+                                />
+                                <circle cx="190" cy="111" r="2.6" fill={lineColor} />
+                                <rect
+                                  x="298"
+                                  y="14"
+                                  width="68"
+                                  height="30"
+                                  rx="9"
+                                  fill={isZero ? "#ffffff" : "#f0fdfa"}
+                                  fillOpacity="0.95"
+                                  stroke={lineColor}
+                                  strokeOpacity={isZero ? "0.8" : "0.45"}
+                                  strokeWidth="1.2"
+                                />
+                                <text
+                                  x="332"
+                                  y="26"
+                                  textAnchor="middle"
+                                  fontSize="8.5"
+                                  fontWeight="800"
+                                  fill={isZero ? "#94a3b8" : "#0f766e"}
+                                >
+                                  공통
+                                </text>
+                                <text
+                                  x="332"
+                                  y="38"
+                                  textAnchor="middle"
+                                  fontSize="9.5"
+                                  fontWeight="900"
+                                  fill={isZero ? "#94a3b8" : "#0f172a"}
+                                >
+                                  {resultData.venn3.center}
+                                </text>
+                              </g>
+                            );
+                          })()}
                         </svg>
                       )}
                     </div>
 
                     <div className="grid grid-cols-3 gap-1.5 tabular-nums">
-                      {(resultData.dist || []).map((d) => (
+                      {(resultData.dist || []).map((d, dIdx) => (
                         <div
                           key={d.label}
-                          className="bg-white border border-slate-200 rounded-xl py-1.5 px-2 text-center"
+                          className={`bg-white border border-slate-200 rounded-xl py-1.5 px-2 text-center opacity-0 animate-feed-lift stagger-${dIdx + 1}`}
                         >
                           <div className="text-[10px] font-bold text-slate-500 truncate">{d.label}</div>
                           <div className="text-xs font-black mt-0.5" style={{ color: d.color }}>
@@ -1069,7 +1536,7 @@ export default function EtfOverlapPage() {
 
                   {/* 우측 서브패널: ETF별 중복 vs 고유 비중 + 주요 중복 섹터 분포 */}
                   <div className="bg-slate-50/85 border border-slate-100 rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 min-h-0">
-                    <div>
+                    <div className="opacity-0 animate-feed-lift" style={{ animationDelay: "320ms" }}>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className="text-xs font-black text-slate-700">ETF별 중복 vs 고유 비중</span>
                         <span className="text-[10.5px] font-semibold text-slate-400 inline-flex items-center gap-2">
@@ -1084,30 +1551,33 @@ export default function EtfOverlapPage() {
                         </span>
                       </div>
                       <div className="flex flex-col gap-2 tabular-nums">
-                        {uniqueSplit.map((u) => (
+                        {uniqueSplit.map((u, uIdx) => (
                           <div key={u.code} className="flex flex-col gap-1">
-                            <div className="flex items-center justify-between text-[11.5px] font-bold">
-                              <span className="font-mono" style={{ color: u.color }}>
-                                {u.code}
+                            <div className="flex items-center justify-between gap-2 text-[11.5px] font-bold">
+                              <span className="truncate" style={{ color: u.color }} title={u.label || u.code}>
+                                {u.label || u.code}
                               </span>
-                              <span className="text-[11px] text-slate-700">
+                              <span className="text-[11px] text-slate-700 shrink-0">
                                 중복 <strong style={{ color: u.color }}>{u.overlapPct}%</strong> · 고유{" "}
                                 <strong>{u.uniquePct}%</strong>
                               </span>
                             </div>
-                            <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden flex">
+                            <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
                               <div
-                                className="h-full"
-                                style={{ width: `${u.overlapPct}%`, backgroundColor: u.color }}
+                                className="h-full rounded-full animate-bar-grow-x"
+                                style={{
+                                  width: `${u.overlapPct}%`,
+                                  backgroundColor: u.color,
+                                  animationDelay: `${850 + uIdx * 80}ms`
+                                }}
                               />
-                              <div className="h-full bg-slate-300" style={{ width: `${u.uniquePct}%` }} />
                             </div>
                           </div>
                         ))}
                         {uniqueSplit.length < 3 && (
                           <div className="flex flex-col gap-1 opacity-65">
                             <div className="flex items-center justify-between text-[11.5px] font-bold">
-                              <span className="text-slate-400 font-semibold">3번 ETF (선택 안됨)</span>
+                              <span className="text-slate-400 font-semibold">대상종목 3</span>
                               <span className="text-[10.5px] text-slate-300 font-semibold">추가 비교 가능</span>
                             </div>
                             <div className="w-full h-2.5 rounded-full border border-dashed border-slate-300" />
@@ -1116,24 +1586,25 @@ export default function EtfOverlapPage() {
                       </div>
                     </div>
 
-                    <div className="border-t border-slate-200 pt-2.5">
+                    <div className="border-t border-slate-200 pt-2.5 opacity-0 animate-feed-lift" style={{ animationDelay: "460ms" }}>
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span className="text-xs font-black text-slate-700">주요 중복 섹터 분포</span>
-                        <span className="text-[10.5px] font-semibold text-slate-400">상위 4개 섹터 기준</span>
+                        <span className="text-[10.5px] font-semibold text-slate-400">상위 6개 섹터 기준</span>
                       </div>
                       <div className="flex flex-col gap-1.5 tabular-nums">
-                        {activeSectors.map((sc) => (
+                        {activeSectors.map((sc, sIdx) => (
                           <div key={sc.name} className="flex flex-col gap-0.5">
                             <div className="flex items-center justify-between text-[11.5px] font-bold">
                               <span className="text-slate-700">{sc.name}</span>
                               <span className="text-slate-800">{sc.pct}%</span>
                             </div>
-                            <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
                               <div
-                                className="h-full rounded-full"
+                                className="h-full rounded-full animate-bar-grow-x"
                                 style={{
                                   width: `${Math.min(100, sc.pct * 2.5)}%`,
-                                  backgroundColor: sc.color
+                                  backgroundColor: sc.color,
+                                  animationDelay: `${940 + sIdx * 65}ms`
                                 }}
                               />
                             </div>
@@ -1147,7 +1618,7 @@ export default function EtfOverlapPage() {
                               </span>
                               <span className="text-[10.5px] text-slate-300 font-semibold">0.0%</span>
                             </div>
-                            <div className="w-full h-2 rounded-full border border-dashed border-slate-300" />
+                            <div className="w-full h-2.5 rounded-full border border-dashed border-slate-300" />
                           </div>
                         ))}
                       </div>
@@ -1163,7 +1634,12 @@ export default function EtfOverlapPage() {
             </section>
 
             {/* 우측 하단: 중복 구성종목 TOP 10 */}
-            <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 lg:h-[365px] shrink-0 flex flex-col gap-2.5 animate-card-entrance stagger-1">
+            <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 lg:h-[365px] shrink-0 flex flex-col gap-2.5 relative animate-card-entrance stagger-1">
+              {loading && (
+                <div className="absolute inset-0 bg-white/65 backdrop-blur-[1px] flex items-center justify-center z-20 rounded-2xl">
+                  <RefreshCw size={22} className="text-teal-600 animate-spin" />
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-black text-slate-900 flex items-center gap-1.5">
                   <Table2 size={17} className="text-teal-600" />
@@ -1181,7 +1657,7 @@ export default function EtfOverlapPage() {
 
               <div className="flex-1 min-h-0 overflow-auto">
                 {rows.length > 0 ? (
-                  <table className="w-full table-fixed text-xs tabular-nums border-collapse">
+                  <table key={`top10-table-${chartRunSeq}`} className="w-full table-fixed text-xs tabular-nums border-collapse">
                     <thead className="text-slate-500 border-b border-slate-200 bg-slate-50/95 sticky top-0 z-10">
                       <tr>
                         <th className="py-2.5 px-2 text-center font-bold w-[6%]">순위</th>
@@ -1189,10 +1665,11 @@ export default function EtfOverlapPage() {
                         {resultEtfs.map((e) => (
                           <th
                             key={e.code}
-                            className="py-2.5 px-2 text-center font-bold font-mono"
+                            className="py-2.5 px-2 text-center font-bold font-mono truncate"
                             style={{ color: e.color }}
+                            title={`${getEtfLabel(e)} 비중`}
                           >
-                            {e.code} 비중
+                            {getShortEtfLabel(e, 10)} 비중
                           </th>
                         ))}
                         <th className="py-2.5 px-2 text-center font-bold text-teal-700 w-[14%]">중복 비중</th>
@@ -1202,7 +1679,7 @@ export default function EtfOverlapPage() {
                     <tbody className="divide-y divide-slate-100">
                       {rows.map((r, idx) => (
                         <tr
-                          key={`${r.code}-${idx}`}
+                          key={`${chartRunSeq}-${r.code}-${idx}`}
                           className={`hover:bg-slate-50 transition-colors opacity-0 animate-row-fade stagger-${(idx % 10) + 1}`}
                         >
                           <td
@@ -1268,37 +1745,86 @@ export default function EtfOverlapPage() {
 
       {isMounted && isStockTooltipOpen && activeStockTooltip && createPortal(
         <div
-          className="fixed z-[9999] pointer-events-none -translate-y-full pb-2 transition-[top,left] duration-150 ease-out"
+          className={`fixed z-[9999] pointer-events-none -translate-y-full pb-2 transition-[top,left] duration-150 ease-out ${
+            activeStockTooltip.alignRight ? "-translate-x-full" : ""
+          }`}
           style={{ top: activeStockTooltip.top - 6, left: activeStockTooltip.left }}
         >
-          <div
-            className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 whitespace-nowrap ${
-              isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
-            }`}
-          >
-            <span
-              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                activeStockTooltip.isDomestic
-                  ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
-                  : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
+          {activeStockTooltip.pair ? (
+            <div
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-2 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 space-y-1.5 whitespace-nowrap ${
+                isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
               }`}
             >
-              {activeStockTooltip.isDomestic ? "국내" : "해외"}
-            </span>
-            <span className="font-bold text-white tracking-tight">
-              {activeStockTooltip.name}
-            </span>
-            {activeStockTooltip.code && (
+              {activeStockTooltip.pair.map((etf, idx) => (
+                <div key={etf.code || idx} className="flex items-center gap-2">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: etf.color }}
+                  />
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                      etf.isDom
+                        ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
+                        : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
+                    }`}
+                  >
+                    {etf.isDom ? "국내" : "해외"}
+                  </span>
+                  <span className="font-bold text-white tracking-tight">
+                    {etf.name || etf.code}
+                  </span>
+                  {etf.code && (
+                    <span
+                      className={`ml-auto box-content w-[8ch] text-center shrink-0 font-mono text-[10px] font-bold border-l border-slate-700/80 pl-2 ${
+                        etf.isDom ? "text-blue-300" : "text-amber-300"
+                      }`}
+                    >
+                      {etf.code.toUpperCase()}
+                    </span>
+                  )}
+                </div>
+              ))}
+              <div
+                className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${
+                  activeStockTooltip.alignRight ? "right-5" : "left-5"
+                }`}
+              />
+            </div>
+          ) : (
+            <div
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 whitespace-nowrap ${
+                isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
+              }`}
+            >
               <span
-                className={`font-mono text-[10px] font-bold border-l border-slate-700/80 pl-2 ${
-                  activeStockTooltip.isDomestic ? "text-blue-300" : "text-amber-300"
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                  activeStockTooltip.isDomestic
+                    ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
+                    : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
                 }`}
               >
-                {activeStockTooltip.code.toUpperCase()}
+                {activeStockTooltip.isDomestic ? "국내" : "해외"}
               </span>
-            )}
-            <div className="absolute top-full left-5 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
-          </div>
+              <span className="font-bold text-white tracking-tight">
+                {activeStockTooltip.name}
+              </span>
+              {activeStockTooltip.code && (
+                <span
+                  className={`ml-auto box-content w-[8ch] text-center shrink-0 font-mono text-[10px] font-bold border-l border-slate-700/80 pl-2 ${
+                    activeStockTooltip.isDomestic ? "text-blue-300" : "text-amber-300"
+                  }`}
+                >
+                  {activeStockTooltip.code.toUpperCase()}
+                </span>
+              )}
+              <div
+                className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${
+                  activeStockTooltip.alignRight ? "right-5" : "left-5"
+                }`}
+              />
+            </div>
+          )}
         </div>,
         document.body
       )}
