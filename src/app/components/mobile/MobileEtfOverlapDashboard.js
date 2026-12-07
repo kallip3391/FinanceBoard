@@ -150,6 +150,7 @@ export default function MobileEtfOverlapDashboard({
   const [resultTab, setResultTab] = useState(0);
   const mobileSearchRef = useRef(null);
   const runBtnRef = useRef(null);
+  const tableHeaderScrollRef = useRef(null);
   const runTooltipTimerRef = useRef(null);
   const stockTooltipTimerRef = useRef(null);
   const outsideDismissCleanupRef = useRef(null);
@@ -1000,98 +1001,130 @@ export default function MobileEtfOverlapDashboard({
                         </div>
                       )}
 
-                      {/* [3번 탭] 구성종목 (TOP 10, 종목 고정 + 가로/세로 스크롤) */}
+                      {/* [3번 탭] 구성종목 (좌측 종목 고정 + 상하/좌우 분리 스크롤) */}
                       {resultTab === 2 && (
-                        <div className="h-full flex flex-col animate-fade-in">
+                        <div className="h-full flex flex-col rounded-xl border border-slate-200/80 overflow-hidden bg-white animate-fade-in">
+                          {/* 상단 고정 헤더 */}
+                          <div className="flex bg-slate-50 text-slate-500 border-b border-slate-200 text-xs shrink-0">
+                            <div className="w-[126px] shrink-0 h-[36px] px-2 flex items-center justify-center font-bold border-r border-slate-200/80">
+                              종목
+                            </div>
+                            <div
+                              ref={tableHeaderScrollRef}
+                              className="flex-1 min-w-0 overflow-hidden"
+                            >
+                              <div
+                                className="flex items-center h-[36px]"
+                                style={{ width: `${(resultEtfs.length + 2) * 78}px` }}
+                              >
+                                <div className="w-[78px] shrink-0 px-1.5 text-center font-bold text-teal-700 whitespace-nowrap">
+                                  중복 비중
+                                </div>
+                                {resultEtfs.map((e) => (
+                                  <div
+                                    key={e.code}
+                                    className="w-[78px] shrink-0 px-1.5 text-center font-bold whitespace-nowrap truncate"
+                                    style={{ color: e.color }}
+                                  >
+                                    {getShortEtfLabel(e, 6)}
+                                  </div>
+                                ))}
+                                <div className="w-[78px] shrink-0 px-1.5 text-center font-bold whitespace-nowrap">
+                                  섹터
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* 본문 영역 (상하 스크롤) */}
                           <div
-                            className="flex-1 min-h-0 overflow-auto mobile-hidden-scrollbar rounded-xl border border-slate-200/80"
+                            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain mobile-hidden-scrollbar"
                             onScroll={() => setHoveredStockTooltip?.(null)}
                           >
-                            <table className="min-w-[460px] w-full text-xs tabular-nums border-collapse">
-                              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 sticky top-0 z-20 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
-                                <tr>
-                                  <th className="py-2.5 px-2 text-left font-bold whitespace-nowrap w-[126px] min-w-[126px] max-w-[126px] sticky left-0 z-30 bg-slate-50 border-r border-slate-200/80">
-                                    종목
-                                  </th>
-                                  <th className="py-2.5 px-2 text-center font-bold text-teal-700 whitespace-nowrap min-w-[74px] bg-slate-50">
-                                    중복 비중
-                                  </th>
-                                  {resultEtfs.map((e) => (
-                                    <th
-                                      key={e.code}
-                                      className="py-2.5 px-2 text-center font-bold whitespace-nowrap min-w-[72px] bg-slate-50"
-                                      style={{ color: e.color }}
+                            {rows.length === 0 ? (
+                              <div className="py-12 text-center text-xs font-bold text-slate-400">
+                                공통으로 중복되는 구성종목이 없습니다.
+                              </div>
+                            ) : (
+                              <div className="flex items-start">
+                                {/* 좌측 고정 종목명 컬럼 */}
+                                <div className="w-[126px] shrink-0 border-r border-slate-100 divide-y divide-slate-100 bg-white">
+                                  {rows.map((r, idx) => (
+                                    <div
+                                      key={`mob-ov-name-${r.code}-${idx}`}
+                                      data-stock-tooltip-trigger="true"
+                                      onClick={(e) => {
+                                        const rect = e.currentTarget.getBoundingClientRect();
+                                        showMobileStockTooltip({
+                                          name: r.name,
+                                          code: r.code,
+                                          isDomestic: /^\d[0-9A-Z]{5}$/i.test(String(r.code || "")),
+                                          top: rect.top,
+                                          left: rect.left
+                                        });
+                                      }}
+                                      className={`h-[38px] px-2 flex items-center cursor-pointer hover:bg-slate-50 opacity-0 animate-row-fade stagger-${(idx % 10) + 1}`}
                                     >
-                                      {getShortEtfLabel(e, 6)}
-                                    </th>
+                                      <div className="truncate font-bold text-[11px] text-slate-800 w-full">
+                                        {r.name}
+                                      </div>
+                                    </div>
                                   ))}
-                                  <th className="py-2.5 px-2 text-center font-bold whitespace-nowrap min-w-[74px] bg-slate-50">
-                                    섹터
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100 bg-white">
-                                {rows.length === 0 ? (
-                                  <tr>
-                                    <td colSpan={resultEtfs.length + 3} className="py-12 text-center text-xs font-bold text-slate-400">
-                                      공통으로 중복되는 구성종목이 없습니다.
-                                    </td>
-                                  </tr>
-                                ) : (
-                                  rows.map((r, idx) => (
-                                    <tr
-                                      key={`mob-ov-${r.code}-${idx}`}
-                                      className={`hover:bg-slate-50 transition-colors opacity-0 animate-row-fade stagger-${(idx % 10) + 1}`}
-                                    >
-                                      <td
-                                        data-stock-tooltip-trigger="true"
-                                        onClick={(e) => {
-                                          const rect = e.currentTarget.getBoundingClientRect();
-                                          showMobileStockTooltip({
-                                            name: r.name,
-                                            code: r.code,
-                                            isDomestic: /^\d[0-9A-Z]{5}$/i.test(String(r.code || "")),
-                                            top: rect.top,
-                                            left: rect.left
-                                          });
-                                        }}
-                                        className="py-2 px-2 w-[126px] min-w-[126px] max-w-[126px] sticky left-0 z-10 bg-white border-r border-slate-100 cursor-pointer"
+                                </div>
+
+                                {/* 우측 가로 스크롤 컬럼 (중복 비중 ~ 섹터) */}
+                                <div
+                                  onScroll={(e) => {
+                                    setHoveredStockTooltip?.(null);
+                                    if (tableHeaderScrollRef.current) {
+                                      tableHeaderScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+                                    }
+                                  }}
+                                  className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain mobile-hidden-scrollbar"
+                                >
+                                  <div
+                                    className="divide-y divide-slate-100 tabular-nums"
+                                    style={{ width: `${(resultEtfs.length + 2) * 78}px` }}
+                                  >
+                                    {rows.map((r, idx) => (
+                                      <div
+                                        key={`mob-ov-val-${r.code}-${idx}`}
+                                        className={`h-[38px] flex items-center text-xs hover:bg-slate-50 opacity-0 animate-row-fade stagger-${(idx % 10) + 1}`}
                                       >
-                                        <div className="truncate font-bold text-[11px] text-slate-800">{r.name}</div>
-                                      </td>
-                                      <td className="py-2 px-2 text-center whitespace-nowrap">
-                                        <span
-                                          className={`inline-block px-1.5 py-0.5 rounded-md border font-black text-[10.5px] ${
-                                            TOP_OV_STYLES[idx] || "bg-teal-50 text-teal-700 border-teal-200"
-                                          }`}
-                                        >
-                                          {r.ov.toFixed(2)}%
-                                        </span>
-                                      </td>
-                                      {r.w.map((val, wIdx) => (
-                                        <td
-                                          key={wIdx}
-                                          className={`py-2 px-2 text-center font-semibold whitespace-nowrap text-[11px] ${
-                                            val === 0 ? "text-slate-300" : "text-slate-700"
-                                          }`}
-                                        >
-                                          {val === 0 ? "-" : `${val.toFixed(2)}%`}
-                                        </td>
-                                      ))}
-                                      <td className="py-2 px-2 text-center whitespace-nowrap">
-                                        <span
-                                          className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                                            SECTOR_BADGE_STYLES[r.sector] || "bg-slate-100 text-slate-600 border-slate-200"
-                                          }`}
-                                        >
-                                          {r.sector}
-                                        </span>
-                                      </td>
-                                    </tr>
-                                  ))
-                                )}
-                              </tbody>
-                            </table>
+                                        <div className="w-[78px] shrink-0 px-1.5 text-center whitespace-nowrap">
+                                          <span
+                                            className={`inline-block px-1.5 py-0.5 rounded-md border font-black text-[10.5px] ${
+                                              TOP_OV_STYLES[idx] || "bg-teal-50 text-teal-700 border-teal-200"
+                                            }`}
+                                          >
+                                            {r.ov.toFixed(2)}%
+                                          </span>
+                                        </div>
+                                        {r.w.map((val, wIdx) => (
+                                          <div
+                                            key={wIdx}
+                                            className={`w-[78px] shrink-0 px-1.5 text-center font-semibold whitespace-nowrap text-[11px] ${
+                                              val === 0 ? "text-slate-300" : "text-slate-700"
+                                            }`}
+                                          >
+                                            {val === 0 ? "-" : `${val.toFixed(2)}%`}
+                                          </div>
+                                        ))}
+                                        <div className="w-[78px] shrink-0 px-1.5 text-center whitespace-nowrap">
+                                          <span
+                                            className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                                              SECTOR_BADGE_STYLES[r.sector] || "bg-slate-100 text-slate-600 border-slate-200"
+                                            }`}
+                                          >
+                                            {r.sector}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </div>
                       )}
