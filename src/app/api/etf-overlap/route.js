@@ -1,4 +1,14 @@
 import { NextResponse } from 'next/server';
+import zlib from 'zlib';
+
+const SEC_HEADERS = {
+  'User-Agent': 'FinanceBoard/1.0 (contact@financeboard.app)',
+  'Accept': 'application/json, application/xml, text/xml, */*'
+};
+
+// SEC 전체 펀드/ETF 티커 인덱스 캐시 (TTL: 24시간)
+let secMfIndexCache = { map: null, timestamp: 0 };
+const SEC_MF_TTL = 24 * 60 * 60 * 1000;
 
 const standardHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
@@ -209,9 +219,410 @@ async function fetchDomesticEtfHoldings(etfInput) {
   return result;
 }
 
+function normalizeCompanyName(rawName) {
+  return String(rawName || '')
+    .toUpperCase()
+    .replace(/\b(INC\.?|CORP\.?|CORPORATION|CO\.?|COMPANY|LTD\.?|LIMITED|PLC|N\.?V\.?|S\.?A\.?|HOLDINGS?|GROUP|CLASS [A-C]|CL [A-C]|COM|ORD|SHS)\b/g, ' ')
+    .replace(/[^A-Z0-9가-힣]/g, '');
+}
+
+const SSGA_SECTORS_MAP = {
+  'information technology': 'IT',
+  'communication services': '커뮤니케이션',
+  'consumer discretionary': '경기소비재',
+  'consumer staples': '필수소비재',
+  'health care': '헬스케어',
+  'financials': '금융',
+  'industrials': '산업재',
+  'energy': '에너지',
+  'materials': '소재',
+  'utilities': '유틸리티',
+  'real estate': '부동산'
+};
+
+function mapIssuerSector(rawSector, key, name) {
+  const s = String(rawSector || '').trim().toLowerCase();
+  if (SSGA_SECTORS_MAP[s]) return SSGA_SECTORS_MAP[s];
+  if (s.includes('tech')) return 'IT';
+  if (s.includes('comm')) return '커뮤니케이션';
+  if (s.includes('discretionary') || s.includes('cyclical')) return '경기소비재';
+  if (s.includes('staple') || s.includes('defensive')) return '필수소비재';
+  if (s.includes('health')) return '헬스케어';
+  if (s.includes('financ')) return '금융';
+  if (s.includes('industr')) return '산업재';
+  if (s.includes('energy')) return '에너지';
+  if (s.includes('mater')) return '소재';
+  if (s.includes('util')) return '유틸리티';
+  if (s.includes('real')) return '부동산';
+  return inferSector(key, name);
+}
+
+function decodeXmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+// 순수 Node.js 내장 zlib 기반 XLSX(ZIP) 엔트리 추출기
+function extractZipEntries(buf, targetNames) {
+  const result = {};
+  const wantSet = new Set(targetNames);
+  // End of Central Directory (0x06054b50) 탐색
+  let eocdOffset = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65558); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) return result;
+  const cdSize = buf.readUInt32LE(eocdOffset + 12);
+  const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+  let pos = cdOffset;
+  const end = Math.min(buf.length, cdOffset + cdSize);
+
+  while (pos + 46 <= end) {
+    if (buf.readUInt32LE(pos) !== 0x02014b50) break;
+    const compMethod = buf.readUInt16LE(pos + 10);
+    const compSize = buf.readUInt32LE(pos + 20);
+    const nameLen = buf.readUInt16LE(pos + 28);
+    const extraLen = buf.readUInt16LE(pos + 30);
+    const commentLen = buf.readUInt16LE(pos + 32);
+    const localHeaderOffset = buf.readUInt32LE(pos + 42);
+    const fileName = buf.toString('utf8', pos + 46, pos + 46 + nameLen);
+    pos += 46 + nameLen + extraLen + commentLen;
+
+    if (!wantSet.has(fileName)) continue;
+    if (localHeaderOffset + 30 > buf.length || buf.readUInt32LE(localHeaderOffset) !== 0x04034b50) continue;
+    const lNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+    const lExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+    const compSlice = buf.subarray(dataStart, dataStart + compSize);
+    if (compMethod === 0) {
+      result[fileName] = compSlice.toString('utf8');
+    } else if (compMethod === 8) {
+      result[fileName] = zlib.inflateRawSync(compSlice).toString('utf8');
+    }
+  }
+  return result;
+}
+
+function parseXlsxRows(buf) {
+  const entries = extractZipEntries(buf, ['xl/sharedStrings.xml', 'xl/worksheets/sheet1.xml']);
+  const sheetXml = entries['xl/worksheets/sheet1.xml'];
+  if (!sheetXml) return [];
+
+  const sharedStrings = [];
+  const ssXml = entries['xl/sharedStrings.xml'] || '';
+  if (ssXml) {
+    const siRegex = /<si[^>]*>([\s\S]*?)<\/si>/g;
+    let m;
+    while ((m = siRegex.exec(ssXml)) !== null) {
+      const tMatches = [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)];
+      sharedStrings.push(decodeXmlEntities(tMatches.map(t => t[1]).join('')));
+    }
+  }
+
+  const colLettersToIdx = (letters) => {
+    let idx = 0;
+    for (let i = 0; i < letters.length; i++) {
+      idx = idx * 26 + (letters.charCodeAt(i) - 64);
+    }
+    return idx - 1;
+  };
+
+  const rows = [];
+  const rowRegex = /<row[^>]*>([\s\S]*?)<\/row>/g;
+  let rm;
+  while ((rm = rowRegex.exec(sheetXml)) !== null) {
+    const rowArr = [];
+    const cellRegex = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
+    let cm;
+    while ((cm = cellRegex.exec(rm[1])) !== null) {
+      const attrs = cm[1];
+      const body = cm[2];
+      const refMatch = attrs.match(/\br="([A-Z]+)\d+"/);
+      const colIdx = refMatch ? colLettersToIdx(refMatch[1]) : rowArr.length;
+      const typeMatch = attrs.match(/\bt="([^"]+)"/);
+      const cellType = typeMatch ? typeMatch[1] : '';
+      let val = '';
+      if (cellType === 'inlineStr') {
+        const isMatch = body.match(/<t[^>]*>([\s\S]*?)<\/t>/);
+        val = isMatch ? decodeXmlEntities(isMatch[1]) : '';
+      } else {
+        const vMatch = body.match(/<v[^>]*>([\s\S]*?)<\/v>/);
+        const raw = vMatch ? vMatch[1] : '';
+        if (cellType === 's') {
+          val = sharedStrings[Number(raw)] ?? '';
+        } else {
+          val = decodeXmlEntities(raw);
+        }
+      }
+      rowArr[colIdx] = val;
+    }
+    rows.push(rowArr);
+  }
+  return rows;
+}
+
+const SSGA_TICKERS = new Set([
+  'SPY', 'DIA', 'SPLG', 'SPYG', 'SPYV', 'SPYD', 'MDY', 'SLY',
+  'XLK', 'XLF', 'XLV', 'XLE', 'XLI', 'XLP', 'XLY', 'XLU', 'XLB', 'XLRE', 'XLC'
+]);
+
+async function fetchSsgaHoldings(symbol) {
+  if (!SSGA_TICKERS.has(symbol)) return null;
+  try {
+    const url = `https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-${symbol.toLowerCase()}.xlsx`;
+    const res = await fetch(url, { headers: standardHeaders, signal: AbortSignal.timeout(7000) });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    const rows = parseXlsxRows(buf);
+    if (rows.length < 6) return null;
+
+    const headerIdx = rows.findIndex(r =>
+      r.some(c => String(c || '').trim() === 'Ticker') &&
+      r.some(c => String(c || '').trim() === 'Weight')
+    );
+    if (headerIdx < 0) return null;
+
+    const headers = rows[headerIdx].map(c => String(c || '').trim());
+    const nameCol = headers.indexOf('Name');
+    const tickerCol = headers.indexOf('Ticker');
+    const weightCol = headers.indexOf('Weight');
+    const sectorCol = headers.indexOf('Sector');
+    if (tickerCol < 0 || weightCol < 0) return null;
+
+    const holdings = [];
+    for (let i = headerIdx + 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r) continue;
+      const rawTicker = String(r[tickerCol] || '').trim();
+      const name = String(r[nameCol] || rawTicker).trim();
+      const weight = Number(String(r[weightCol] || '').replace(/%/g, '').trim());
+      if (!rawTicker || rawTicker === '-' || /CASH|USD/i.test(rawTicker) || !Number.isFinite(weight) || weight <= 0) {
+        continue;
+      }
+      const key = normalizeHoldingKey(rawTicker, name);
+      if (!key) continue;
+      holdings.push({
+        key,
+        code: key,
+        hasTicker: true,
+        name: name || key,
+        weight: Number(weight.toFixed(4)),
+        sector: mapIssuerSector(sectorCol >= 0 ? r[sectorCol] : '', key, name)
+      });
+    }
+    return holdings.length > 0 ? { holdings, totalHoldings: holdings.length } : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+const INVESCO_TICKERS = new Set(['QQQ', 'QQQM', 'RSP', 'SPMO', 'SPHQ', 'QQQJ', 'SPLV']);
+
+async function fetchInvescoHoldings(symbol) {
+  if (!INVESCO_TICKERS.has(symbol)) return null;
+  try {
+    const url = `https://www.invesco.com/us/financial-products/etfs/holdings/main/holdings/0?audienceType=Investor&action=download&ticker=${encodeURIComponent(symbol)}`;
+    const res = await fetch(url, { headers: standardHeaders, signal: AbortSignal.timeout(7000) });
+    if (!res.ok) return null;
+    const text = await res.text();
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    if (lines.length < 3) return null;
+
+    const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase());
+    const tickerCol = headers.findIndex(h => h.includes('holding ticker'));
+    const nameCol = headers.findIndex(h => h === 'name' || h.includes('company name'));
+    const weightCol = headers.findIndex(h => h.includes('weight'));
+    const sectorCol = headers.findIndex(h => h.includes('sector'));
+    if (tickerCol < 0 || weightCol < 0) return null;
+
+    const holdings = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      const rawTicker = String(cols[tickerCol] || '').trim();
+      const name = String(cols[nameCol] || rawTicker).trim();
+      const weight = Number(String(cols[weightCol] || '').replace(/%/g, '').trim());
+      if (!rawTicker || rawTicker === '-' || /CASH/i.test(rawTicker) || !Number.isFinite(weight) || weight <= 0) {
+        continue;
+      }
+      const key = normalizeHoldingKey(rawTicker, name);
+      if (!key) continue;
+      holdings.push({
+        key,
+        code: key,
+        hasTicker: true,
+        name: name || key,
+        weight: Number(weight.toFixed(4)),
+        sector: mapIssuerSector(sectorCol >= 0 ? cols[sectorCol] : '', key, name)
+      });
+    }
+    return holdings.length > 0 ? { holdings, totalHoldings: holdings.length } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function getSecMfIndex() {
+  if (secMfIndexCache.map && Date.now() - secMfIndexCache.timestamp < SEC_MF_TTL) {
+    return secMfIndexCache.map;
+  }
+  try {
+    const res = await fetch('https://www.sec.gov/files/company_tickers_mf.json', {
+      headers: SEC_HEADERS,
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const map = new Map();
+    if (Array.isArray(json?.data)) {
+      const fields = json.fields || ['cik', 'seriesId', 'classId', 'symbol'];
+      const cikIdx = fields.indexOf('cik');
+      const seriesIdx = fields.indexOf('seriesId');
+      const symIdx = fields.indexOf('symbol');
+      for (const row of json.data) {
+        const sym = String(row[symIdx] || '').trim().toUpperCase();
+        if (sym && !map.has(sym)) {
+          map.set(sym, {
+            cik: String(row[cikIdx] || '').trim(),
+            seriesId: String(row[seriesIdx] || '').trim()
+          });
+        }
+      }
+    }
+    if (map.size > 0) {
+      secMfIndexCache = { map, timestamp: Date.now() };
+      return map;
+    }
+  } catch (e) {
+    console.warn('[etf-overlap] SEC MF index load failed:', e.message);
+  }
+  return null;
+}
+
+async function fetchSecNportHoldings(symbol) {
+  try {
+    const mfIndex = await getSecMfIndex();
+    const meta = mfIndex?.get(symbol);
+    if (!meta?.cik || !meta?.seriesId) return null;
+
+    // seriesId 기준으로 해당 ETF의 최신 NPORT-P 공시 직접 조회
+    const atomUrl = `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(meta.seriesId)}&type=NPORT-P&dateb=&owner=include&count=3&output=atom`;
+    const atomRes = await fetch(atomUrl, { headers: SEC_HEADERS, signal: AbortSignal.timeout(7000) });
+    if (!atomRes.ok) return null;
+    const atomXml = await atomRes.text();
+    const accMatch = atomXml.match(/<accession-number>([^<]+)<\/accession-number>/);
+    if (!accMatch) return null;
+
+    const accNo = accMatch[1].trim();
+    const accNoNoDashes = accNo.replace(/-/g, '');
+    const cikNum = Number(meta.cik);
+
+    let xmlText = '';
+    const primaryUrl = `https://www.sec.gov/Archives/edgar/data/${cikNum}/${accNoNoDashes}/primary_doc.xml`;
+    const xmlRes = await fetch(primaryUrl, { headers: SEC_HEADERS, signal: AbortSignal.timeout(9000) });
+    if (xmlRes.ok) {
+      xmlText = await xmlRes.text();
+    } else {
+      const idxRes = await fetch(`https://www.sec.gov/Archives/edgar/data/${cikNum}/${accNoNoDashes}/index.json`, {
+        headers: SEC_HEADERS,
+        signal: AbortSignal.timeout(6000)
+      });
+      if (idxRes.ok) {
+        const idxJson = await idxRes.json();
+        const items = idxJson?.directory?.item || [];
+        const xmlFile = items.find(f => /\.xml$/i.test(f.name) && !/^R\d+\.xml$/i.test(f.name));
+        if (xmlFile) {
+          const altRes = await fetch(`https://www.sec.gov/Archives/edgar/data/${cikNum}/${accNoNoDashes}/${xmlFile.name}`, {
+            headers: SEC_HEADERS,
+            signal: AbortSignal.timeout(9000)
+          });
+          if (altRes.ok) xmlText = await altRes.text();
+        }
+      }
+    }
+    if (!xmlText || !xmlText.includes('<invstOrSec>')) return null;
+
+    const holdingsMap = new Map();
+    const itemRegex = /<invstOrSec>([\s\S]*?)<\/invstOrSec>/g;
+    let m;
+    while ((m = itemRegex.exec(xmlText)) !== null) {
+      const block = m[1];
+      const assetCatMatch = block.match(/<assetCat>([^<]+)<\/assetCat>/);
+      const assetCat = assetCatMatch ? assetCatMatch[1].trim().toUpperCase() : '';
+      // 현금성(STIV), 파생상품 등 비주식 항목 제외 (단, assetCat이 없거나 EC/EP인 경우 포함)
+      if (assetCat && !['EC', 'EP', 'EQUITY'].includes(assetCat)) continue;
+
+      const nameMatch = block.match(/<name>([^<]+)<\/name>/);
+      const name = nameMatch ? decodeXmlEntities(nameMatch[1]).trim() : '';
+      const pctMatch = block.match(/<pctVal>([^<]+)<\/pctVal>/);
+      const weight = pctMatch ? Number(pctMatch[1]) : 0;
+      if (!name || !Number.isFinite(weight) || weight <= 0) continue;
+
+      const tickerMatch =
+        block.match(/<ticker[^>]*value="([^"]+)"/) ||
+        block.match(/<ticker>([^<]+)<\/ticker>/) ||
+        block.match(/otherDesc="TICKER"[^>]*value="([^"]+)"/i);
+      const rawTicker = tickerMatch ? decodeXmlEntities(tickerMatch[1]).trim() : '';
+      const hasTicker = Boolean(rawTicker && rawTicker !== 'N/A');
+      const key = normalizeHoldingKey(hasTicker ? rawTicker : '', name);
+      if (!key) continue;
+
+      const existing = holdingsMap.get(key);
+      if (existing) {
+        existing.weight = Number((existing.weight + weight).toFixed(4));
+      } else {
+        holdingsMap.set(key, {
+          key,
+          code: key,
+          hasTicker,
+          name,
+          weight: Number(weight.toFixed(4)),
+          sector: inferSector(key, name)
+        });
+      }
+    }
+
+    const holdings = Array.from(holdingsMap.values());
+    return holdings.length > 0 ? { holdings, totalHoldings: holdings.length } : null;
+  } catch (e) {
+    console.warn(`[etf-overlap] SEC N-PORT failed for ${symbol}:`, e.message);
+    return null;
+  }
+}
+
 async function fetchOverseasEtfHoldings(etfInput) {
   const symbol = String(etfInput.symbol || etfInput.code || '').trim().toUpperCase();
-  const cacheKey = `OVR_${symbol}`;
+  const cacheKey = `OVR_V2_${symbol}`;
   const cached = etfHoldingsCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < HOLDINGS_CACHE_TTL) {
     return cached.data;
@@ -219,39 +630,16 @@ async function fetchOverseasEtfHoldings(etfInput) {
 
   const slug = symbol.toLowerCase().replace(/\./g, '-');
 
-  // 1. StockAnalysis (상위 25개 + 전체 종목 수) & Yahoo Crumb quoteSummary (상위 10개 + 11개 섹터 비중) 병렬 호출
-  const saPromise = fetch(`https://stockanalysis.com/etf/${encodeURIComponent(slug)}/holdings/`, {
-    headers: standardHeaders,
-    signal: AbortSignal.timeout(5000)
-  }).then(async (res) => {
-    if (!res.ok) return null;
-    const html = await res.text();
-    const parsed = [];
-    const regex = /<td[^>]*>\s*(?:<!--[^>]*-->)*\s*<a href="\/stocks\/([^/]+)\/">([^<]+)<\/a>[\s\S]*?<td[^>]*>([^<]+)<\/td>[\s\S]*?<td[^>]*>([\d.]+)%/g;
-    let m;
-    while ((m = regex.exec(html)) !== null) {
-      const rawSym = m[2].trim();
-      const name = m[3].trim();
-      const weight = Number(m[4]);
-      if (!Number.isFinite(weight) || weight <= 0) continue;
-      const key = normalizeHoldingKey(rawSym, name);
-      parsed.push({
-        key,
-        code: key,
-        name,
-        weight,
-        sector: inferSector(key, name)
-      });
-    }
-    let totalHoldings = parsed.length;
-    const countMatch = html.match(/Holdings<\/div>\s*<div[^>]*>([\d,]+)<\/div>/i) ||
-      html.match(/Total Holdings[^0-9]*([\d,]+)/i);
-    if (countMatch) {
-      const n = Number(countMatch[1].replace(/,/g, ''));
-      if (Number.isFinite(n) && n > totalHoldings) totalHoldings = n;
-    }
-    return { holdings: parsed, totalHoldings };
-  }).catch(() => null);
+  // 1. 전 종목 소스 (SSGA / Invesco / SEC N-PORT) + Yahoo Finance 메타/섹터 병렬 호출
+  const fullHoldingsPromise = (async () => {
+    const ssga = await fetchSsgaHoldings(symbol);
+    if (ssga?.holdings?.length) return { ...ssga, source: 'SSGA' };
+    const invesco = await fetchInvescoHoldings(symbol);
+    if (invesco?.holdings?.length) return { ...invesco, source: 'INVESCO' };
+    const sec = await fetchSecNportHoldings(symbol);
+    if (sec?.holdings?.length) return { ...sec, source: 'SEC_NPORT' };
+    return null;
+  })();
 
   const yahooPromise = (async () => {
     const { cookie, crumb } = await getYahooCrumb();
@@ -266,30 +654,79 @@ async function fetchOverseasEtfHoldings(etfInput) {
     return json?.quoteSummary?.result?.[0] || null;
   })().catch(() => null);
 
-  const [saData, yhData] = await Promise.all([saPromise, yahooPromise]);
+  const [fullData, yhData] = await Promise.all([fullHoldingsPromise, yahooPromise]);
 
   const holdingsMap = new Map();
-  if (saData?.holdings?.length) {
-    for (const h of saData.holdings) {
+  let isPartialTop25 = false;
+
+  if (fullData?.holdings?.length) {
+    for (const h of fullData.holdings) {
       holdingsMap.set(h.key, h);
     }
-  }
+  } else {
+    // 폴백: StockAnalysis (상위 25개) + Yahoo (상위 10개)
+    isPartialTop25 = true;
+    const saData = await fetch(`https://stockanalysis.com/etf/${encodeURIComponent(slug)}/holdings/`, {
+      headers: standardHeaders,
+      signal: AbortSignal.timeout(5000)
+    }).then(async (res) => {
+      if (!res.ok) return null;
+      const html = await res.text();
+      const parsed = [];
+      const regex = /<td[^>]*>\s*(?:<!--[^>]*-->)*\s*<a href="\/stocks\/([^/]+)\/">([^<]+)<\/a>[\s\S]*?<td[^>]*>([^<]+)<\/td>[\s\S]*?<td[^>]*>([\d.]+)%/g;
+      let m;
+      while ((m = regex.exec(html)) !== null) {
+        const rawSym = m[2].trim();
+        const name = m[3].trim();
+        const weight = Number(m[4]);
+        if (!Number.isFinite(weight) || weight <= 0) continue;
+        const key = normalizeHoldingKey(rawSym, name);
+        parsed.push({
+          key,
+          code: key,
+          hasTicker: true,
+          name,
+          weight,
+          sector: inferSector(key, name)
+        });
+      }
+      let totalHoldings = parsed.length;
+      const countMatch = html.match(/Holdings<\/div>\s*<div[^>]*>([\d,]+)<\/div>/i) ||
+        html.match(/Total Holdings[^0-9]*([\d,]+)/i);
+      if (countMatch) {
+        const n = Number(countMatch[1].replace(/,/g, ''));
+        if (Number.isFinite(n) && n > totalHoldings) totalHoldings = n;
+      }
+      return { holdings: parsed, totalHoldings };
+    }).catch(() => null);
 
-  const yhHoldings = yhData?.topHoldings?.holdings || [];
-  for (const h of yhHoldings) {
-    const rawPct = Number(h.holdingPercent?.raw);
-    if (!Number.isFinite(rawPct) || rawPct <= 0) continue;
-    const weight = Number((rawPct * 100).toFixed(2));
-    const key = normalizeHoldingKey(h.symbol, h.holdingName);
-    if (!key) continue;
-    if (!holdingsMap.has(key)) {
-      holdingsMap.set(key, {
-        key,
-        code: key,
-        name: h.holdingName || key,
-        weight,
-        sector: inferSector(key, h.holdingName)
-      });
+    if (saData?.holdings?.length) {
+      for (const h of saData.holdings) {
+        holdingsMap.set(h.key, h);
+      }
+    }
+
+    const yhHoldings = yhData?.topHoldings?.holdings || [];
+    for (const h of yhHoldings) {
+      const rawPct = Number(h.holdingPercent?.raw);
+      if (!Number.isFinite(rawPct) || rawPct <= 0) continue;
+      const weight = Number((rawPct * 100).toFixed(2));
+      const hasTicker = Boolean(h.symbol);
+      const key = normalizeHoldingKey(h.symbol, h.holdingName);
+      if (!key) continue;
+      if (!holdingsMap.has(key)) {
+        holdingsMap.set(key, {
+          key,
+          code: key,
+          hasTicker,
+          name: h.holdingName || key,
+          weight,
+          sector: inferSector(key, h.holdingName)
+        });
+      }
+    }
+    if (saData?.totalHoldings) {
+      fullData && (fullData.totalHoldings = saData.totalHoldings);
     }
   }
 
@@ -328,7 +765,8 @@ async function fetchOverseasEtfHoldings(etfInput) {
     isDom: false,
     isIndividualStock,
     isBondOrNonEquity,
-    totalHoldings: saData?.totalHoldings || holdings.length,
+    isPartialTop25,
+    totalHoldings: fullData?.totalHoldings || holdings.length,
     holdings,
     yahooSectors
   };
@@ -394,20 +832,39 @@ export async function POST(request) {
 
     const n = etfResults.length;
 
-    // 2. 전체 종목 유니버스 합집합 맵 구성
+    // 2. 전체 종목 유니버스 합집합 맵 구성 (티커 우선 매칭 + 회사명 교차 매칭)
+    const nameToKeyMap = new Map();
+    etfResults.forEach((etf) => {
+      for (const h of etf.holdings) {
+        if (h.hasTicker !== false) {
+          const normName = normalizeCompanyName(h.name);
+          if (normName && !nameToKeyMap.has(normName)) {
+            nameToKeyMap.set(normName, h.key);
+          }
+        }
+      }
+    });
+
     const universeMap = new Map();
     etfResults.forEach((etf, idx) => {
       for (const h of etf.holdings) {
-        let entry = universeMap.get(h.key);
+        let resolvedKey = h.key;
+        if (h.hasTicker === false) {
+          const normName = normalizeCompanyName(h.name);
+          if (normName && nameToKeyMap.has(normName)) {
+            resolvedKey = nameToKeyMap.get(normName);
+          }
+        }
+        let entry = universeMap.get(resolvedKey);
         if (!entry) {
           entry = {
-            key: h.key,
-            code: h.code,
+            key: resolvedKey,
+            code: resolvedKey,
             name: h.name,
             sector: h.sector || '기타',
             weights: Array(n).fill(0)
           };
-          universeMap.set(h.key, entry);
+          universeMap.set(resolvedKey, entry);
         }
         entry.weights[idx] += h.weight;
         if (entry.sector === '기타' && h.sector && h.sector !== '기타') {
@@ -523,11 +980,13 @@ export async function POST(request) {
     // 7. 벤 다이어그램 및 요약 KPI 조합
     const hasDom = etfResults.some(e => e.isDom);
     const hasOvr = etfResults.some(e => !e.isDom);
-    const scopeLabel = hasDom && hasOvr
+    const hasPartialTop25 = etfResults.some(e => e.isPartialTop25);
+    const baseScope = hasDom && hasOvr
       ? '국내 · 해외 통합 티커매칭'
       : n === 3
         ? '3종목 쌍별 + 교집합 분석'
         : '전체 구성종목 가중 비교';
+    const scopeLabel = hasPartialTop25 ? `${baseScope} (일부 상위 25종목)` : baseScope;
 
     let venn = null;
     let venn3 = null;
