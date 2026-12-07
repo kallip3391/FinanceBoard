@@ -948,6 +948,7 @@ export async function POST(request) {
         overlappingRows.push({
           name: u.name,
           code: u.code,
+          holders,
           w: u.weights.map(v => Number(v.toFixed(2))),
           ov: Number(ov.toFixed(2)),
           sector: u.sector
@@ -955,7 +956,7 @@ export async function POST(request) {
       }
     }
 
-    overlappingRows.sort((a, b) => b.ov - a.ov);
+    overlappingRows.sort((a, b) => (b.holders - a.holders) || (b.ov - a.ov));
     const top10Rows = overlappingRows.slice(0, 10);
     const top10OverlapSum = Number(
       top10Rows.reduce((acc, r) => acc + r.ov, 0).toFixed(1)
