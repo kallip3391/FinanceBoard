@@ -2367,19 +2367,27 @@ export default function RiskReturnPage() {
         </div>
       )}
 
-      {isMounted && isStockTooltipOpen && activeStockTooltip && createPortal(
+      {isMounted && isStockTooltipOpen && activeStockTooltip && createPortal((() => {
+        const isMobileViewport = typeof window !== "undefined" && window.innerWidth < 768;
+        const arrowPosClass = isMobileViewport ? "left-1/2 -translate-x-1/2" : "left-5";
+        return (
         <div
-          className="fixed z-[9999] pointer-events-none -translate-y-full pb-2 transition-[top,left] duration-150 ease-out"
-          style={{ top: activeStockTooltip.top - 6, left: activeStockTooltip.left }}
+          className={`fixed z-[9999] pointer-events-none -translate-y-full pb-2 transition-[top,left] duration-150 ease-out ${
+            isMobileViewport ? "-translate-x-1/2" : ""
+          }`}
+          style={{
+            top: activeStockTooltip.top - 6,
+            left: isMobileViewport ? "50%" : activeStockTooltip.left
+          }}
         >
           {activeStockTooltip.pair ? (
             <div
-              className={`relative bg-slate-900/95 text-white text-xs px-3 py-2 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 space-y-1.5 whitespace-nowrap ${
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-2 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 space-y-1.5 max-w-[calc(100vw-24px)] ${
                 isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
               }`}
             >
               {activeStockTooltip.pair.map((etf, idx) => (
-                <div key={etf.code || idx} className="flex items-center gap-2">
+                <div key={etf.code || idx} className="flex items-center gap-2 min-w-0">
                   <span
                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
                       etf.isDom
@@ -2389,7 +2397,7 @@ export default function RiskReturnPage() {
                   >
                     {etf.isDom ? "국내" : "해외"}
                   </span>
-                  <span className="font-bold text-white tracking-tight">
+                  <span className="font-bold text-white tracking-tight min-w-0 truncate">
                     {etf.name || etf.code}
                   </span>
                   {etf.code && (
@@ -2403,16 +2411,16 @@ export default function RiskReturnPage() {
                   )}
                 </div>
               ))}
-              <div className="absolute top-full left-5 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
+              <div className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${arrowPosClass}`} />
             </div>
           ) : (
             <div
-              className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 whitespace-nowrap ${
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 max-w-[calc(100vw-24px)] ${
                 isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
               }`}
             >
               <span
-                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
                   activeStockTooltip.isDomestic
                     ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
                     : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
@@ -2420,7 +2428,7 @@ export default function RiskReturnPage() {
               >
                 {activeStockTooltip.isDomestic ? "국내" : "해외"}
               </span>
-              <span className="font-bold text-white tracking-tight">
+              <span className="font-bold text-white tracking-tight min-w-0 truncate">
                 {activeStockTooltip.name}
               </span>
               {activeStockTooltip.code && (
@@ -2432,10 +2440,12 @@ export default function RiskReturnPage() {
                   {activeStockTooltip.code.toUpperCase()}
                 </span>
               )}
-              <div className="absolute top-full left-5 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
+              <div className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${arrowPosClass}`} />
             </div>
           )}
-        </div>,
+        </div>
+        );
+      })(),
         document.body
       )}
 

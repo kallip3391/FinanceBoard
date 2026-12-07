@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAnimatedDataModal } from "@/hooks/useAnimatedModal";
+import MobileEtfOverlapDashboard from "@/app/components/mobile/MobileEtfOverlapDashboard";
 
 const ETF_COLORS = ["#8b5cf6", "#10b981", "#f59e0b"];
 const RECENT_STORAGE_KEY = "fb_etf_overlap_recent_v1";
@@ -20,7 +21,9 @@ const RECENT_STORAGE_KEY = "fb_etf_overlap_recent_v1";
 const DEFAULT_RECENT_ETFS = [
   { code: "360750", symbol: "360750.KS", name: "TIGER 미국S&P500", isDom: true, currency: "KRW" },
   { code: "SCHD", symbol: "SCHD", name: "Schwab U.S. Dividend Equity ETF", isDom: false, currency: "USD" },
-  { code: "QQQ", symbol: "QQQ", name: "Invesco QQQ Trust", isDom: false, currency: "USD" }
+  { code: "QQQ", symbol: "QQQ", name: "Invesco QQQ Trust", isDom: false, currency: "USD" },
+  { code: "SPY", symbol: "SPY", name: "SPDR S&P 500 ETF Trust", isDom: false, currency: "USD" },
+  { code: "VOO", symbol: "VOO", name: "Vanguard S&P 500 ETF", isDom: false, currency: "USD" }
 ];
 
 const SECTOR_BADGE_STYLES = {
@@ -260,7 +263,14 @@ export default function EtfOverlapPage() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setRecentEtfs(parsed.slice(0, 3));
+          const padded = [...parsed];
+          for (const def of DEFAULT_RECENT_ETFS) {
+            if (padded.length >= 5) break;
+            if (!padded.some((p) => String(p.code || "").toUpperCase() === def.code.toUpperCase())) {
+              padded.push(def);
+            }
+          }
+          setRecentEtfs(padded.slice(0, 5));
         }
       }
     } catch {
@@ -287,7 +297,7 @@ export default function EtfOverlapPage() {
           ...filtered
         );
       }
-      const next = merged.slice(0, 3);
+      const next = merged.slice(0, 5);
       try {
         localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
       } catch {
@@ -497,18 +507,43 @@ export default function EtfOverlapPage() {
   const rows = resultData?.rows || [];
 
   return (
-    <div className="w-full max-w-[1680px] mx-auto px-4 py-4 md:p-0 space-y-6 animate-fade-in text-slate-800">
-      {/* 모바일 비로그인 안내 (다른 화면과 동일한 모바일 전용 뷰) */}
-      {!user && (
-        <div className="mobile-only-block w-full">
-          <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-5 rounded-2xl text-sm text-center font-medium mt-2">
-            로그인 후 ETF 중복 종목 분석을 이용할 수 있습니다.
-          </div>
-        </div>
-      )}
+    <>
+      {/* 모바일 화면 (768px 미만) 전용 ETF 중복 종목 분석 */}
+      <div className="mobile-only-block w-full">
+        <MobileEtfOverlapDashboard
+          user={user}
+          selectedEtfs={selectedEtfs}
+          setSelectedEtfs={setSelectedEtfs}
+          recentEtfs={recentEtfs}
+          resultData={resultData}
+          setResultData={setResultData}
+          loading={loading}
+          searchQuery={searchQuery}
+          searchResults={searchResults}
+          isSearching={isSearching}
+          isSearchOpen={isSearchOpen}
+          setIsSearchOpen={setIsSearchOpen}
+          selectedSearchIndex={selectedSearchIndex}
+          setSelectedSearchIndex={setSelectedSearchIndex}
+          removingStockKey={removingStockKey}
+          shiftCounts={shiftCounts}
+          handleSearchInputChange={handleSearchInputChange}
+          handleSearchKeyDown={handleSearchKeyDown}
+          executeSearch={executeSearch}
+          addEtf={addEtf}
+          handleAnimatedRemoveEtf={handleAnimatedRemoveEtf}
+          runOverlapAnalysis={runOverlapAnalysis}
+          setRunBtnTooltipPos={setRunBtnTooltipPos}
+          setHoveredStockTooltip={setHoveredStockTooltip}
+          setErrorMsg={setErrorMsg}
+          getShortEtfLabel={getShortEtfLabel}
+        />
+      </div>
 
-      {/* 1. 최상단 페이지 헤더 (모바일 비로그인 시 숨김) */}
-      <div className={`${!user ? "desktop-only" : "flex"} flex-col md:flex-row md:items-center justify-between gap-4 animate-page-slide`}>
+      {/* 데스크톱 화면 (768px 이상) 전용 */}
+      <div className="desktop-only flex-col w-full max-w-[1680px] mx-auto px-4 py-4 md:p-0 space-y-6 animate-fade-in text-slate-800">
+      {/* 1. 최상단 페이지 헤더 */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-page-slide">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shadow-md shadow-teal-500/20 shrink-0">
             <OverlapIcon size={22} />
@@ -728,7 +763,7 @@ export default function EtfOverlapPage() {
                   <span className="text-[10px] font-semibold text-slate-400">클릭 시 위 슬롯에 추가</span>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  {recentEtfs.map((item) => {
+                  {recentEtfs.slice(0, 3).map((item) => {
                     const alreadyAdded = selectedEtfs.some((e) => e.code === item.code);
                     const isFull = selectedEtfs.length >= 3;
                     const disabled = alreadyAdded || isFull;
@@ -1789,21 +1824,31 @@ export default function EtfOverlapPage() {
         </div>
       )}
 
-      {isMounted && isStockTooltipOpen && activeStockTooltip && createPortal(
+      {isMounted && isStockTooltipOpen && activeStockTooltip && createPortal((() => {
+        const isMobileViewport = typeof window !== "undefined" && window.innerWidth < 768;
+        const arrowPosClass = isMobileViewport
+          ? "left-1/2 -translate-x-1/2"
+          : activeStockTooltip.alignRight
+            ? "right-5"
+            : "left-5";
+        return (
         <div
           className={`fixed z-[9999] pointer-events-none -translate-y-full pb-2 transition-[top,left] duration-150 ease-out ${
-            activeStockTooltip.alignRight ? "-translate-x-full" : ""
+            isMobileViewport ? "-translate-x-1/2" : activeStockTooltip.alignRight ? "-translate-x-full" : ""
           }`}
-          style={{ top: activeStockTooltip.top - 6, left: activeStockTooltip.left }}
+          style={{
+            top: activeStockTooltip.top - 6,
+            left: isMobileViewport ? "50%" : activeStockTooltip.left
+          }}
         >
           {activeStockTooltip.pair ? (
             <div
-              className={`relative bg-slate-900/95 text-white text-xs px-3 py-2 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 space-y-1.5 whitespace-nowrap ${
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-2 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 space-y-1.5 max-w-[calc(100vw-24px)] ${
                 isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
               }`}
             >
               {activeStockTooltip.pair.map((etf, idx) => (
-                <div key={etf.code || idx} className="flex items-center gap-2">
+                <div key={etf.code || idx} className="flex items-center gap-2 min-w-0">
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ backgroundColor: etf.color }}
@@ -1817,7 +1862,7 @@ export default function EtfOverlapPage() {
                   >
                     {etf.isDom ? "국내" : "해외"}
                   </span>
-                  <span className="font-bold text-white tracking-tight">
+                  <span className="font-bold text-white tracking-tight min-w-0 truncate">
                     {etf.name || etf.code}
                   </span>
                   {etf.code && (
@@ -1832,14 +1877,12 @@ export default function EtfOverlapPage() {
                 </div>
               ))}
               <div
-                className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${
-                  activeStockTooltip.alignRight ? "right-5" : "left-5"
-                }`}
+                className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${arrowPosClass}`}
               />
             </div>
           ) : (
             <div
-              className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 whitespace-nowrap ${
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 max-w-[calc(100vw-24px)] ${
                 isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
               }`}
             >
@@ -1852,7 +1895,7 @@ export default function EtfOverlapPage() {
               >
                 {activeStockTooltip.isDomestic ? "국내" : "해외"}
               </span>
-              <span className="font-bold text-white tracking-tight">
+              <span className="font-bold text-white tracking-tight min-w-0 truncate">
                 {activeStockTooltip.name}
               </span>
               {activeStockTooltip.code && (
@@ -1865,13 +1908,13 @@ export default function EtfOverlapPage() {
                 </span>
               )}
               <div
-                className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${
-                  activeStockTooltip.alignRight ? "right-5" : "left-5"
-                }`}
+                className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${arrowPosClass}`}
               />
             </div>
           )}
-        </div>,
+        </div>
+        );
+      })(),
         document.body
       )}
 
@@ -1911,6 +1954,7 @@ export default function EtfOverlapPage() {
         </div>,
         document.body
       )}
-    </div>
+      </div>
+    </>
   );
 }

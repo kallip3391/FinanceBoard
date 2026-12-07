@@ -331,14 +331,14 @@ export default function MobileRiskReturnDashboard({
               <span className="text-[14px] font-black text-slate-800 tracking-tight min-w-[46px] text-center select-none">
                 프로파일
               </span>
-              <button
-                type="button"
-                disabled
-                className="p-1 text-slate-200 cursor-not-allowed"
-                aria-label="현재 리스크 리턴 프로파일 화면입니다"
+              <Link
+                href="/etf-overlap"
+                className="p-1 text-slate-600 hover:text-slate-900 active:scale-90 transition-all cursor-pointer"
+                aria-label="ETF 중복 종목 분석으로 이동"
+                title="ETF 중복 종목 분석으로 이동"
               >
                 <ChevronRight size={18} strokeWidth={2.5} />
-              </button>
+              </Link>
             </div>
           </div>
 
@@ -520,6 +520,13 @@ export default function MobileRiskReturnDashboard({
                       </button>
                     );
                   })}
+                  {recentStocks.length < 3 &&
+                    Array.from({ length: 3 - recentStocks.length }).map((_, emptyIdx) => (
+                      <div
+                        key={`recent-empty-${emptyIdx}`}
+                        className="h-[40px] rounded-xl border border-dashed border-slate-200/90 bg-slate-50/40"
+                      />
+                    ))}
                 </div>
               </div>
 

@@ -20,7 +20,10 @@ const getActiveColorClass = (tabHref, pathname) => {
     return pathname.startsWith("/trades") ? "text-violet-600" : "text-emerald-600";
   }
   if (tabHref === "/backtest") {
-    return pathname.startsWith("/volatility") ? "text-rose-600" : "text-indigo-600";
+    if (pathname.startsWith("/volatility")) return "text-rose-600";
+    if (pathname.startsWith("/risk-return")) return "text-sky-600";
+    if (pathname.startsWith("/etf-overlap")) return "text-teal-600";
+    return "text-indigo-600";
   }
   return "text-emerald-600";
 };
@@ -36,7 +39,7 @@ export default function MobileBottomNav({ onNavigate }) {
           pathname === tab.href ||
           (tab.href === "/transactions/trading" && pathname.startsWith("/transactions")) ||
           (tab.href === "/dividends" && pathname.startsWith("/trades")) ||
-          (tab.href === "/backtest" && (pathname.startsWith("/volatility") || pathname.startsWith("/analysis") || pathname.startsWith("/risk-return")));
+          (tab.href === "/backtest" && (pathname.startsWith("/volatility") || pathname.startsWith("/analysis") || pathname.startsWith("/risk-return") || pathname.startsWith("/etf-overlap")));
         return (
           <Link
             key={tab.name}
