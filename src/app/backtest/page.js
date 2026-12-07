@@ -649,6 +649,7 @@ export default function BacktestPage() {
           setResultData={setResultData}
           executedConfig={executedConfig}
           runBacktest={runBacktest}
+          setRunBtnTooltipPos={setRunBtnTooltipPos}
           insufficientStocks={insufficientStocks}
           formatWon={formatWon}
           isMounted={isMounted}

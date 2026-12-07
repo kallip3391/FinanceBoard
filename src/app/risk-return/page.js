@@ -18,6 +18,15 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAnimatedModal, useAnimatedDataModal } from "@/hooks/useAnimatedModal";
+import MobileRiskReturnDashboard from "@/app/components/mobile/MobileRiskReturnDashboard";
+
+const RECENT_STORAGE_KEY = "fb_risk_return_recent_v1";
+const DEFAULT_RECENT_STOCKS = [
+  { code: "360750", symbol: "360750.KS", name: "TIGER 미국S&P500", currency: "KRW", market: "KOSPI" },
+  { code: "SCHD", symbol: "SCHD", name: "Schwab U.S. Dividend Equity ETF", currency: "USD", market: "US" },
+  { code: "SPY", symbol: "SPY", name: "SPDR S&P 500 ETF Trust", currency: "USD", market: "US" },
+  { code: "QQQ", symbol: "QQQ", name: "Invesco QQQ Trust", currency: "USD", market: "US" }
+];
 
 const PERIOD_OPTIONS = [
   { id: "1y", label: "1년" },
@@ -263,7 +272,8 @@ function StockSearchField({
   disabled = false,
   onSelect,
   onEmptySearchAlert,
-  ariaLabel
+  ariaLabel,
+  mobile = false
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
@@ -283,7 +293,11 @@ function StockSearchField({
       }
     };
     document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+    };
   }, []);
 
   useEffect(() => {
@@ -396,43 +410,60 @@ function StockSearchField({
 
   return (
     <div className="relative" ref={containerRef}>
-      <div className="relative flex items-center">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleButtonSearch();
+        }}
+        className="relative flex items-center"
+      >
         <input
           ref={inputRef}
           type="text"
+          enterKeyHint="search"
           disabled={disabled}
           aria-label={ariaLabel}
           value={query}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
-          placeholder={placeholder}
+          placeholder={mobile ? undefined : placeholder}
           autoCapitalize="characters"
           autoCorrect="off"
           spellCheck="false"
-          className={`w-full h-9 pl-3 pr-9 text-xs bg-slate-50 border border-slate-200 rounded-xl font-semibold transition-all uppercase placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${
-            disabled ? "opacity-55 cursor-not-allowed bg-slate-100" : ""
-          }`}
+          className={
+            mobile
+              ? `mobile-compact-input w-full h-[36px] pl-3.5 pr-9 py-0 text-[13px] leading-normal bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-semibold transition-all uppercase ${
+                  disabled ? "opacity-55 cursor-not-allowed bg-slate-100" : ""
+                }`
+              : `w-full h-9 pl-3 pr-9 text-xs bg-slate-50 border border-slate-200 rounded-xl font-semibold transition-all uppercase placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${
+                  disabled ? "opacity-55 cursor-not-allowed bg-slate-100" : ""
+                }`
+          }
         />
+        {mobile && !query && (
+          <span className="pointer-events-none absolute left-3.5 right-9 top-1/2 -translate-y-1/2 text-xs font-normal text-slate-400 truncate select-none">
+            {placeholder}
+          </span>
+        )}
         {isSearching ? (
-          <RefreshCw size={14} className="absolute right-3 text-slate-400 animate-spin" />
+          <RefreshCw size={mobile ? 16 : 14} className="absolute right-3 text-slate-400 animate-spin" />
         ) : (
           <button
-            type="button"
+            type="submit"
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={handleButtonSearch}
             className="absolute right-2.5 p-1 text-slate-400 hover:text-sky-600 transition-colors cursor-pointer disabled:cursor-not-allowed"
             aria-label="종목 검색"
           >
-            <Search size={14} />
+            <Search size={mobile ? 16 : 14} />
           </button>
         )}
-      </div>
+      </form>
 
       {isOpen && results.length > 0 && (
         <div
           ref={listRef}
-          className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100 max-h-[216px] overflow-y-auto text-xs"
+          className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100 max-h-[216px] overflow-y-auto text-xs animate-fade-in"
         >
           {results.map((item, idx) => {
             const isSelected = idx === selectedIdx;
@@ -443,17 +474,18 @@ function StockSearchField({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleSelectItem(item)}
-                className={`w-full px-3 py-2 text-left flex items-center justify-between transition-colors cursor-pointer ${
+                style={mobile ? { animationDelay: `${idx * 40}ms` } : undefined}
+                className={`w-full ${mobile ? "px-3.5 py-2.5 opacity-0 animate-feed-lift" : "px-3 py-2"} text-left flex items-center justify-between transition-colors cursor-pointer ${
                   isSelected
-                    ? "bg-sky-50/90 text-sky-950 font-bold border-l-3 border-sky-600 pl-2.5"
-                    : "hover:bg-slate-50 text-slate-800"
+                    ? `bg-sky-50/90 text-sky-950 font-bold border-l-3 border-sky-600 ${mobile ? "pl-3" : "pl-2.5"}`
+                    : "hover:bg-slate-50 active:bg-sky-50/60 text-slate-800"
                 }`}
               >
                 <div className="min-w-0 pr-2 flex-1">
                   <div className="truncate text-xs font-bold leading-tight">{item.name}</div>
                   <div className="flex items-center gap-1.5 mt-0.5">
                     <span
-                      className={`text-[10px] font-bold px-1.5 rounded shrink-0 ${
+                      className={`${mobile ? "text-[9px] py-0.2" : "text-[10px]"} font-bold px-1.5 rounded shrink-0 ${
                         isDom
                           ? "bg-blue-50 text-blue-600 border border-blue-200/60"
                           : "bg-amber-50 text-amber-700 border border-amber-200/60"
@@ -461,16 +493,34 @@ function StockSearchField({
                     >
                       {isDom ? "국내" : "해외"}
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400 truncate">
+                    <span
+                      className={`text-[10px] font-mono truncate ${
+                        isSelected ? "text-sky-600" : "text-slate-400"
+                      }`}
+                    >
                       {item.code || item.symbol}
                       {item.market ? ` · ${item.market}` : ""}
                     </span>
                   </div>
                 </div>
-                {isSelected && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-md bg-sky-600 text-white font-bold shrink-0">
-                    선택
-                  </span>
+                {mobile ? (
+                  <div className="shrink-0 flex items-center ml-2">
+                    {isSelected ? (
+                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-sky-600 text-white font-black shadow-2xs flex items-center gap-1">
+                        선택됨 <span className="text-[9px] opacity-80">↵</span>
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 font-bold">
+                        추가
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  isSelected && (
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-sky-600 text-white font-bold shrink-0">
+                      선택
+                    </span>
+                  )
                 )}
               </button>
             );
@@ -511,6 +561,14 @@ function buildSmoothSvgPath(points) {
 /**
  * 우측 상단 4사분면 리스크 · 리턴 산점도 SVG 컴포넌트
  */
+const estimatePillTextWidth = (str, isCompact) => {
+  let w = 0;
+  for (const ch of String(str || "")) {
+    w += /[\u3131-\uD79D]/.test(ch) ? (isCompact ? 8.8 : 9.8) : (isCompact ? 5.6 : 6.4);
+  }
+  return w + (isCompact ? 10 : 12);
+};
+
 function RiskReturnScatterChart({
   data,
   xMode,
@@ -518,7 +576,8 @@ function RiskReturnScatterChart({
   onSelectIdx,
   hiddenTargetIndices = new Set(),
   hiddenPairKeys = [],
-  targetCodes = []
+  targetCodes = [],
+  compact = false
 }) {
   const [hoveredDot, setHoveredDot] = useState(null);
 
@@ -551,11 +610,11 @@ function RiskReturnScatterChart({
     const yMin = Math.floor(rawMinY) - 1;
     const yMax = Math.max(yMin + 2, Math.ceil(rawMaxY) + 1);
 
-    const W = 960;
-    const H = 475;
-    const padL = 64;
-    const padR = 20;
-    const padT = 14;
+    const W = compact ? 360 : 960;
+    const H = compact ? 335 : 475;
+    const padL = compact ? 44 : 64;
+    const padR = compact ? 12 : 20;
+    const padT = compact ? 8 : 14;
     const padB = 38;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
@@ -580,7 +639,7 @@ function RiskReturnScatterChart({
     const yTicks = buildTicks(yMin, yMax, 5);
 
     return { W, H, padL, padR, padT, padB, plotW, plotH, xMin, xMax, yMin, yMax, px, py, xTicks, yTicks, getXVal };
-  }, [data, xMode]);
+  }, [data, xMode, compact]);
 
   if (!data || !chartGeometry) return null;
 
@@ -659,7 +718,12 @@ function RiskReturnScatterChart({
       visibleCurveSamples.push(p1);
       if (i < g.points.length - 1) {
         const p2 = g.points[i + 1];
-        visibleCurveSamples.push({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 });
+        for (const t of [0.25, 0.5, 0.75]) {
+          visibleCurveSamples.push({
+            x: p1.x + (p2.x - p1.x) * t,
+            y: p1.y + (p2.y - p1.y) * t
+          });
+        }
       }
     }
   });
@@ -699,10 +763,10 @@ function RiskReturnScatterChart({
         return;
       }
 
-      // 모서리 4사분면 배지 영역과 겹치면 감점
+      // 모서리 4사분면 배지 영역과 겹치면 감점 (데스크톱 전용)
       const inTopBadge = ry < padT + 34 && (rx < padL + 102 || rx + pillW > padL + plotW - 102);
       const inBottomBadge = ry + pillH > padT + plotH - 34 && (rx < padL + 102 || rx + pillW > padL + plotW - 102);
-      const badgePenalty = inTopBadge || inBottomBadge ? 24 : 0;
+      const badgePenalty = !compact && (inTopBadge || inBottomBadge) ? 24 : 0;
 
       // 이미 배치된 다른 라벨 배지와 겹치면 큰 감점
       let pillOverlapPenalty = 0;
@@ -824,20 +888,22 @@ function RiskReturnScatterChart({
         {/* 플롯 외곽 라운드 보더 */}
         <rect x={padL} y={padT} width={plotW} height={plotH} rx="12" ry="12" fill="none" stroke="#e2e8f0" strokeWidth="1.2" />
 
-        {/* 사분면 필 배지 라벨 */}
-        <g opacity="0.92">
-          <rect x={padL + 10} y={padT + 10} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#d1fae5" />
-          <text x={padL + 54} y={padT + 24} textAnchor="middle" fontSize="11" fontWeight="800" fill="#059669">고수익 · 저위험</text>
+        {/* 사분면 필 배지 라벨 (데스크톱 전용) */}
+        {!compact && (
+          <g opacity="0.92">
+            <rect x={padL + 10} y={padT + 10} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#d1fae5" />
+            <text x={padL + 54} y={padT + 24} textAnchor="middle" fontSize="11" fontWeight="800" fill="#059669">고수익 · 저위험</text>
 
-          <rect x={padL + plotW - 98} y={padT + 10} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#bae6fd" />
-          <text x={padL + plotW - 54} y={padT + 24} textAnchor="middle" fontSize="11" fontWeight="800" fill="#0284c7">고수익 · 고위험</text>
+            <rect x={padL + plotW - 98} y={padT + 10} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#bae6fd" />
+            <text x={padL + plotW - 54} y={padT + 24} textAnchor="middle" fontSize="11" fontWeight="800" fill="#0284c7">고수익 · 고위험</text>
 
-          <rect x={padL + 10} y={padT + plotH - 30} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#e2e8f0" />
-          <text x={padL + 54} y={padT + plotH - 16} textAnchor="middle" fontSize="11" fontWeight="800" fill="#64748b">저수익 · 저위험</text>
+            <rect x={padL + 10} y={padT + plotH - 30} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#e2e8f0" />
+            <text x={padL + 54} y={padT + plotH - 16} textAnchor="middle" fontSize="11" fontWeight="800" fill="#64748b">저수익 · 저위험</text>
 
-          <rect x={padL + plotW - 98} y={padT + plotH - 30} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#fecdd3" />
-          <text x={padL + plotW - 54} y={padT + plotH - 16} textAnchor="middle" fontSize="11" fontWeight="800" fill="#e11d48">저수익 · 고위험</text>
-        </g>
+            <rect x={padL + plotW - 98} y={padT + plotH - 30} width="88" height="20" rx="6" fill="#ffffff" fillOpacity="0.82" stroke="#fecdd3" />
+            <text x={padL + plotW - 54} y={padT + plotH - 16} textAnchor="middle" fontSize="11" fontWeight="800" fill="#e11d48">저수익 · 고위험</text>
+          </g>
+        )}
 
         {/* 축 눈금 */}
         {yTicks.map((val, idx) => {
@@ -948,7 +1014,7 @@ function RiskReturnScatterChart({
             />
           ))}
 
-        {/* 10% 단위 혼합 조합 점 */}
+        {/* 10% 단위 혼합 조합 점 (DOM 순서 고정으로 선택 시 재애니메이션 방지) */}
         {data.mixRows.map((row, origIdx) => {
           const rowPairKey = row.pairKey || "1-2";
           const pairIdx = Math.max(0, allPairKeys.indexOf(rowPairKey));
@@ -975,7 +1041,8 @@ function RiskReturnScatterChart({
             : isMultiPair && isEnd && idx100 >= 0
               ? `${targetCodes[idx100] || String(idx100 + 1)} (100%)`
               : row.label || `${row.w1}:${row.w2}`;
-          const pillW = labelText.length * 6.8 + 12;
+          const pillH = compact ? 15 : 17;
+          const pillW = estimatePillTextWidth(labelText, compact);
           const pairColor = pairColorByKey[rowPairKey] || "#0ea5e9";
           const dotColor = isActive
             ? pairColor
@@ -999,7 +1066,7 @@ function RiskReturnScatterChart({
               }}
               onClick={() => isRowVisible && onSelectIdx(origIdx)}
               onMouseEnter={() => {
-                if (!isRowVisible) return;
+                if (!isRowVisible || compact) return;
                 const pairIndices = row.pairIndices || [];
                 const isPairRow = pairIndices.length >= 2;
                 const leftCode = isPairRow
@@ -1029,12 +1096,6 @@ function RiskReturnScatterChart({
                 className="animate-rr-dot-enter"
                 style={{ animationDelay: `${60 + pairIdx * 55 + (origIdx % 11) * 14}ms` }}
               >
-                {isActive && (
-                  <>
-                    <circle cx={cx} cy={cy} r="16" fill={pairColor} fillOpacity="0.14" />
-                    <circle cx={cx} cy={cy} r="11.5" fill={pairColor} fillOpacity="0.24" />
-                  </>
-                )}
                 <circle
                   cx={cx}
                   cy={cy}
@@ -1045,28 +1106,28 @@ function RiskReturnScatterChart({
                   strokeWidth={isActive ? 2.5 : isMultiPair ? 1.6 : 2}
                   filter="url(#rrDotShadow)"
                 />
-                {(isActive || isEnd) && (() => {
-                  const pillPos = getNonOverlappingPillPos(cx, cy, pillW);
+                {!isActive && isEnd && (() => {
+                  const pillPos = getNonOverlappingPillPos(cx, cy, pillW, pillH);
                   return (
-                    <g filter={isActive ? "url(#rrDotShadow)" : undefined}>
+                    <g className="cursor-pointer">
                       <rect
                         x={pillPos.x}
                         y={pillPos.y}
                         width={pillW}
-                        height="17"
-                        rx="6"
-                        fill={isActive ? pairColor : "#ffffff"}
-                        fillOpacity={isActive ? "0.96" : "0.94"}
+                        height={pillH}
+                        rx={compact ? "5" : "6"}
+                        fill="#ffffff"
+                        fillOpacity="0.94"
                         stroke={pairColor}
                         strokeWidth="1"
                       />
                       <text
                         x={pillPos.x + pillW / 2}
-                        y={pillPos.y + 11.5}
+                        y={pillPos.y + (compact ? 10.5 : 11.5)}
                         textAnchor="middle"
-                        fontSize="10.5"
+                        fontSize={compact ? "9.5" : "10.5"}
                         fontWeight="800"
-                        fill={isActive ? "#ffffff" : pairColor}
+                        fill={pairColor}
                       >
                         {labelText}
                       </text>
@@ -1077,6 +1138,66 @@ function RiskReturnScatterChart({
             </g>
           );
         })}
+
+        {/* 선택된 점 강조 링 + 라벨 배지 (항상 최상단 표시) */}
+        {activeRow && (() => {
+          const indices = activeRow.pairIndices || [];
+          const isPairRow = indices.length >= 2;
+          const leftCode = isPairRow
+            ? targetCodes[indices[0]] || String(indices[0] + 1)
+            : targetCodes[0] || "";
+          const rightCode = isPairRow
+            ? targetCodes[indices[1]] || String(indices[1] + 1)
+            : "";
+          const activeLabel = isPairRow
+            ? `${leftCode}:${rightCode} (${activeRow.w1}:${activeRow.w2})`
+            : `${leftCode} (100%)`;
+          const pillH = compact ? 15 : 17;
+          const pillW = estimatePillTextWidth(activeLabel, compact);
+          const pillPos = getNonOverlappingPillPos(activeX, activeY, pillW, pillH);
+          return (
+            <g
+              key={`active-overlay-${selectedIdx}-${xMode}`}
+              className="animate-rr-dot-enter"
+              style={{ pointerEvents: "none", transformBox: "fill-box", transformOrigin: "center" }}
+            >
+              <circle cx={activeX} cy={activeY} r="16" fill={activeColor} fillOpacity="0.14" />
+              <circle cx={activeX} cy={activeY} r="11.5" fill={activeColor} fillOpacity="0.24" />
+              <circle
+                cx={activeX}
+                cy={activeY}
+                r={7.5}
+                fill={activeColor}
+                stroke="#ffffff"
+                strokeWidth="2.5"
+                filter="url(#rrDotShadow)"
+              />
+              <g filter="url(#rrDotShadow)" className="animate-tooltip-in">
+                <rect
+                  x={pillPos.x}
+                  y={pillPos.y}
+                  width={pillW}
+                  height={pillH}
+                  rx={compact ? "5" : "6"}
+                  fill={activeColor}
+                  fillOpacity="0.96"
+                  stroke={activeColor}
+                  strokeWidth="1"
+                />
+                <text
+                  x={pillPos.x + pillW / 2}
+                  y={pillPos.y + (compact ? 10.5 : 11.5)}
+                  textAnchor="middle"
+                  fontSize={compact ? "9.5" : "10.5"}
+                  fontWeight="800"
+                  fill="#ffffff"
+                >
+                  {activeLabel}
+                </text>
+              </g>
+            </g>
+          );
+        })()}
       </svg>
 
       {/* 호버 플로팅 툴팁 */}
@@ -1126,6 +1247,7 @@ export default function RiskReturnPage() {
 
   const [period, setPeriod] = useState("5y");
   const [targetStocks, setTargetStocks] = useState([]);
+  const [recentStocks, setRecentStocks] = useState(DEFAULT_RECENT_STOCKS);
   const [hiddenTargetSymbols, setHiddenTargetSymbols] = useState([]);
   const [hiddenPairKeys, setHiddenPairKeys] = useState([]);
   const [analyzedTargetSymbols, setAnalyzedTargetSymbols] = useState([]);
@@ -1189,6 +1311,17 @@ export default function RiskReturnPage() {
 
   useEffect(() => {
     setIsMounted(true);
+    try {
+      const saved = localStorage.getItem(RECENT_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setRecentStocks(parsed.slice(0, 4));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
     return () => {
       if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
     };
@@ -1288,8 +1421,8 @@ export default function RiskReturnPage() {
     setMixListAnimSeq((prev) => prev + 1);
   };
 
-  const handleAddTargetStock = (stock) => {
-    if (targetStocks.length >= 4) return;
+  const handleAddTargetStock = (stock, maxCount = 4) => {
+    if (targetStocks.length >= maxCount) return;
     if (targetStocks.some((s) => s.symbol === stock.symbol)) {
       showAlert("종목 추가 안내", "이미 조회대상종목에 추가된 종목입니다.", "warning");
       return;
@@ -1359,6 +1492,17 @@ export default function RiskReturnPage() {
       setChartRunSeq((prev) => prev + 1);
       setPairToggleDelays({});
       setResultData(json);
+      setRecentStocks((prev) => {
+        const merged = [...targetStocks, ...prev].filter(
+          (item, idx, arr) => arr.findIndex((x) => x.symbol === item.symbol) === idx
+        ).slice(0, 4);
+        try {
+          localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(merged));
+        } catch {
+          // ignore
+        }
+        return merged;
+      });
       setAnalyzedTargetSymbols(targetStocks.map((s) => s.symbol));
       setAnalyzedTargetCodes(targetStocks.map((s) => s.code || s.symbol));
       setAnalyzedTargetDoms(targetStocks.map((s) => isDomesticItem(s)));
@@ -1453,18 +1597,47 @@ export default function RiskReturnPage() {
   const selectedMix = resultData?.mixRows?.[selectedIdx] || null;
 
   return (
-    <div className="w-full max-w-[1680px] mx-auto px-4 py-4 md:p-0 space-y-6 animate-fade-in text-slate-800">
-      {/* 모바일 비로그인 안내 (백테스트와 동일한 모바일 전용 뷰) */}
-      {!user && (
-        <div className="mobile-only-block w-full">
-          <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-5 rounded-2xl text-sm text-center font-medium mt-2">
-            로그인 후 리스크 · 리턴 프로파일을 이용할 수 있습니다.
-          </div>
-        </div>
-      )}
+    <>
+      {/* 모바일 화면 (768px 미만) 전용 리스크 · 리턴 프로파일 */}
+      <div className="mobile-only-block w-full">
+        <MobileRiskReturnDashboard
+          user={user}
+          period={period}
+          setPeriod={setPeriod}
+          targetStocks={targetStocks}
+          setTargetStocks={setTargetStocks}
+          recentStocks={recentStocks}
+          hiddenTargetSymbols={hiddenTargetSymbols}
+          hiddenPairKeys={hiddenPairKeys}
+          hiddenTargetIndices={hiddenTargetIndices}
+          analyzedTargetCodes={analyzedTargetCodes}
+          analyzedTargetDoms={analyzedTargetDoms}
+          analyzedTargetLabels={analyzedTargetLabels}
+          pairColorMap={pairColorMap}
+          loading={loading}
+          resultData={resultData}
+          setResultData={setResultData}
+          selectedIdx={selectedIdx}
+          handleSelectMix={handleSelectMix}
+          handleAddTargetStock={handleAddTargetStock}
+          handleAnimatedRemoveStock={handleAnimatedRemoveStock}
+          toggleTargetChartVisibility={toggleTargetChartVisibility}
+          removingStockKey={removingStockKey}
+          shiftCounts={shiftCounts}
+          handleRunAnalysis={handleRunAnalysis}
+          setRunBtnTooltipPos={setRunBtnTooltipPos}
+          setHoveredStockTooltip={setHoveredStockTooltip}
+          showAlert={showAlert}
+          StockSearchFieldComponent={StockSearchField}
+          ScatterChartComponent={RiskReturnScatterChart}
+          formatDisplayName={formatDisplayName}
+        />
+      </div>
 
-      {/* 최상단 헤더 (모바일 비로그인 시 숨김) */}
-      <div className={`${!user ? "desktop-only" : "flex"} flex-col md:flex-row md:items-center justify-between gap-4 animate-page-slide`}>
+      {/* 데스크톱 화면 (768px 이상) 전용 */}
+      <div className="desktop-only flex-col w-full max-w-[1680px] mx-auto px-4 py-4 md:p-0 space-y-6 animate-fade-in text-slate-800">
+      {/* 최상단 헤더 */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-page-slide">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-md shadow-sky-500/20 shrink-0">
             <Compass size={22} className="stroke-[2.5]" />
@@ -2058,7 +2231,7 @@ export default function RiskReturnPage() {
                     onSelectIdx={handleSelectMix}
                     hiddenTargetIndices={hiddenTargetIndices}
                     hiddenPairKeys={hiddenPairKeys}
-                    targetCodes={analyzedTargetCodes}
+                    targetCodes={analyzedTargetLabels}
                   />
                 </div>
 
@@ -2199,34 +2372,69 @@ export default function RiskReturnPage() {
           className="fixed z-[9999] pointer-events-none -translate-y-full pb-2 transition-[top,left] duration-150 ease-out"
           style={{ top: activeStockTooltip.top - 6, left: activeStockTooltip.left }}
         >
-          <div
-            className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 whitespace-nowrap ${
-              isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
-            }`}
-          >
-            <span
-              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                activeStockTooltip.isDomestic
-                  ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
-                  : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
+          {activeStockTooltip.pair ? (
+            <div
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-2 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 space-y-1.5 whitespace-nowrap ${
+                isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
               }`}
             >
-              {activeStockTooltip.isDomestic ? "국내" : "해외"}
-            </span>
-            <span className="font-bold text-white tracking-tight">
-              {activeStockTooltip.name}
-            </span>
-            {activeStockTooltip.code && (
+              {activeStockTooltip.pair.map((etf, idx) => (
+                <div key={etf.code || idx} className="flex items-center gap-2">
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                      etf.isDom
+                        ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
+                        : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
+                    }`}
+                  >
+                    {etf.isDom ? "국내" : "해외"}
+                  </span>
+                  <span className="font-bold text-white tracking-tight">
+                    {etf.name || etf.code}
+                  </span>
+                  {etf.code && (
+                    <span
+                      className={`ml-auto box-content w-[8ch] text-center shrink-0 font-mono text-[10px] font-bold border-l border-slate-700/80 pl-2 ${
+                        etf.isDom ? "text-blue-300" : "text-amber-300"
+                      }`}
+                    >
+                      {etf.code.toUpperCase()}
+                    </span>
+                  )}
+                </div>
+              ))}
+              <div className="absolute top-full left-5 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
+            </div>
+          ) : (
+            <div
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 whitespace-nowrap ${
+                isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
+              }`}
+            >
               <span
-                className={`font-mono text-[10px] font-bold border-l border-slate-700/80 pl-2 ${
-                  activeStockTooltip.isDomestic ? "text-blue-300" : "text-amber-300"
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                  activeStockTooltip.isDomestic
+                    ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
+                    : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
                 }`}
               >
-                {activeStockTooltip.code.toUpperCase()}
+                {activeStockTooltip.isDomestic ? "국내" : "해외"}
               </span>
-            )}
-            <div className="absolute top-full left-5 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
-          </div>
+              <span className="font-bold text-white tracking-tight">
+                {activeStockTooltip.name}
+              </span>
+              {activeStockTooltip.code && (
+                <span
+                  className={`ml-auto box-content w-[8ch] text-center shrink-0 font-mono text-[10px] font-bold border-l border-slate-700/80 pl-2 ${
+                    activeStockTooltip.isDomestic ? "text-blue-300" : "text-amber-300"
+                  }`}
+                >
+                  {activeStockTooltip.code.toUpperCase()}
+                </span>
+              )}
+              <div className="absolute top-full left-5 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
+            </div>
+          )}
         </div>,
         document.body
       )}
@@ -2292,6 +2500,7 @@ export default function RiskReturnPage() {
         </div>,
         document.body
       )}
-    </div>
+      </div>
+    </>
   );
 }

@@ -385,14 +385,14 @@ export default function MobileVolatilityDashboard({
             <span className="text-[14px] font-black text-slate-800 tracking-tight min-w-[46px] text-center select-none">
               표준편차
             </span>
-            <button
-              type="button"
-              disabled
-              className="p-1 text-slate-200 cursor-not-allowed"
-              aria-label="현재 종목 변동성 분석 화면입니다"
+            <Link
+              href="/risk-return"
+              className="p-1 text-slate-600 hover:text-slate-900 active:scale-90 transition-all cursor-pointer"
+              aria-label="리스크 · 리턴 프로파일로 이동"
+              title="리스크 · 리턴 프로파일로 이동"
             >
               <ChevronRight size={18} strokeWidth={2.5} />
-            </button>
+            </Link>
           </div>
         </div>
 

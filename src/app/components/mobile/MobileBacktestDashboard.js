@@ -210,6 +210,7 @@ export default function MobileBacktestDashboard({
   setResultData,
   executedConfig,
   runBacktest,
+  setRunBtnTooltipPos,
   insufficientStocks,
   formatWon,
   isMounted,
@@ -289,10 +290,27 @@ export default function MobileBacktestDashboard({
   const portfolioListRef = useRef(null);
   const mobileRebalRef = useRef(null);
   const removeTimerRef = useRef(null);
+  const runBtnRef = useRef(null);
+  const runTooltipTimerRef = useRef(null);
+  const outsideTooltipCleanupRef = useRef(null);
+
+  const dismissRunTooltip = () => {
+    if (runTooltipTimerRef.current) {
+      clearTimeout(runTooltipTimerRef.current);
+      runTooltipTimerRef.current = null;
+    }
+    if (outsideTooltipCleanupRef.current) {
+      outsideTooltipCleanupRef.current();
+      outsideTooltipCleanupRef.current = null;
+    }
+    setRunBtnTooltipPos?.(null);
+  };
 
   useEffect(() => {
     return () => {
       if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
+      if (runTooltipTimerRef.current) clearTimeout(runTooltipTimerRef.current);
+      if (outsideTooltipCleanupRef.current) outsideTooltipCleanupRef.current();
       clearPendingRestore();
     };
   }, []);
@@ -376,6 +394,36 @@ export default function MobileBacktestDashboard({
 
   // 백테스트 실행 시 3번 화면(슬라이드 0)으로 초기화 후 실행
   const handleRunBacktest = () => {
+    if (portfolio.length === 0) {
+      if (setRunBtnTooltipPos && runBtnRef.current) {
+        const rect = runBtnRef.current.getBoundingClientRect();
+        dismissRunTooltip();
+        setRunBtnTooltipPos({
+          top: rect.top + 8,
+          left: rect.left + rect.width / 2
+        });
+        const attachTimer = setTimeout(() => {
+          const handleOutside = (e) => {
+            if (runBtnRef.current?.contains(e.target)) return;
+            dismissRunTooltip();
+          };
+          document.addEventListener("mousedown", handleOutside);
+          document.addEventListener("touchstart", handleOutside);
+          outsideTooltipCleanupRef.current = () => {
+            document.removeEventListener("mousedown", handleOutside);
+            document.removeEventListener("touchstart", handleOutside);
+          };
+        }, 0);
+        outsideTooltipCleanupRef.current = () => clearTimeout(attachTimer);
+        runTooltipTimerRef.current = setTimeout(() => {
+          dismissRunTooltip();
+        }, 2000);
+      } else {
+        showAlert?.("입력 오류", "포트폴리오에 최소 1개 이상의 종목을 추가해주세요.", "error");
+      }
+      return;
+    }
+    dismissRunTooltip();
     setResultSlide(0);
     setShowBenchmarkAsset(false);
     runBacktest();
@@ -960,10 +1008,15 @@ export default function MobileBacktestDashboard({
 
                 {/* 실행하기 CTA 버튼 */}
                 <button
+                  ref={runBtnRef}
                   type="button"
                   onClick={handleRunBacktest}
                   disabled={loading}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-black text-sm shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60"
+                  className={`w-full py-3 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
+                    portfolio.length === 0
+                      ? "bg-slate-200 text-slate-400 shadow-none"
+                      : "bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-lg shadow-indigo-500/25 active:scale-[0.98]"
+                  }`}
                 >
                   {loading ? (
                     <>
