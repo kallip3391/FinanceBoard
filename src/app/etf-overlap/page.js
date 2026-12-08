@@ -1432,7 +1432,7 @@ export default function EtfOverlapPage() {
                             {
                               key: "p12",
                               delay: "290ms",
-                              points: "82,29 164,29 190,54",
+                              points: "98,29 164,29 190,54",
                               cx: 190,
                               cy: 54,
                               rectX: 14,
@@ -1442,11 +1442,12 @@ export default function EtfOverlapPage() {
                               etfA: resultEtfs[0],
                               etfB: resultEtfs[1],
                               val: resultData.venn3.p12,
+                              count: resultData.venn3.p12Count,
                             },
                             {
                               key: "p13",
                               delay: "340ms",
-                              points: "82,196 112,196 138,144",
+                              points: "98,196 116,196 138,144",
                               cx: 138,
                               cy: 144,
                               rectX: 14,
@@ -1456,20 +1457,22 @@ export default function EtfOverlapPage() {
                               etfA: resultEtfs[0],
                               etfB: resultEtfs[2],
                               val: resultData.venn3.p13,
+                              count: resultData.venn3.p13Count,
                             },
                             {
                               key: "p23",
                               delay: "390ms",
-                              points: "298,196 268,196 242,144",
+                              points: "282,196 264,196 242,144",
                               cx: 242,
                               cy: 144,
-                              rectX: 298,
+                              rectX: 282,
                               rectY: 177,
                               strokeColor: "#10b981",
                               textColor: "#059669",
                               etfA: resultEtfs[1],
                               etfB: resultEtfs[2],
                               val: resultData.venn3.p23,
+                              count: resultData.venn3.p23Count,
                             },
                           ].map((c) => {
                             const isZero = c.val === "0%" || c.val === "0.0%";
@@ -1503,7 +1506,7 @@ export default function EtfOverlapPage() {
                                   <rect
                                     x={c.rectX}
                                     y={c.rectY}
-                                    width="68"
+                                    width="84"
                                     height="38"
                                     rx="8"
                                     fill="#ffffff"
@@ -1520,7 +1523,7 @@ export default function EtfOverlapPage() {
                                     fontWeight="800"
                                     fill={labelColor}
                                   >
-                                    · {getShortEtfLabel(c.etfA, 7)}
+                                    · {getShortEtfLabel(c.etfA, 9)}
                                   </text>
                                   <text
                                     x={c.rectX + 7}
@@ -1530,17 +1533,17 @@ export default function EtfOverlapPage() {
                                     fontWeight="800"
                                     fill={labelColor}
                                   >
-                                    · {getShortEtfLabel(c.etfB, 7)}
+                                    · {getShortEtfLabel(c.etfB, 9)}
                                   </text>
                                   <text
-                                    x={c.rectX + 34}
+                                    x={c.rectX + 42}
                                     y={c.rectY + 33}
                                     textAnchor="middle"
-                                    fontSize="9.5"
+                                    fontSize="8.5"
                                     fontWeight="900"
                                     fill={isZero ? "#94a3b8" : "#0f172a"}
                                   >
-                                    {c.val}
+                                    {`${c.val}${c.count ? ` (${c.count})` : ""}`}
                                   </text>
                                 </g>
                               </g>
@@ -1554,7 +1557,7 @@ export default function EtfOverlapPage() {
                             return (
                               <g className="opacity-0 animate-fade-in" style={{ animationDelay: "420ms" }}>
                                 <polyline
-                                  points="298,29 252,29 190,111"
+                                  points="282,29 252,29 190,111"
                                   fill="none"
                                   stroke={lineColor}
                                   strokeWidth="1.2"
@@ -1562,9 +1565,9 @@ export default function EtfOverlapPage() {
                                 />
                                 <circle cx="190" cy="111" r="2.6" fill={lineColor} />
                                 <rect
-                                  x="298"
+                                  x="282"
                                   y="14"
-                                  width="68"
+                                  width="84"
                                   height="30"
                                   rx="9"
                                   fill={isZero ? "#ffffff" : "#f0fdfa"}
@@ -1574,7 +1577,7 @@ export default function EtfOverlapPage() {
                                   strokeWidth="1.2"
                                 />
                                 <text
-                                  x="332"
+                                  x="324"
                                   y="26"
                                   textAnchor="middle"
                                   fontSize="8.5"
@@ -1584,14 +1587,14 @@ export default function EtfOverlapPage() {
                                   공통
                                 </text>
                                 <text
-                                  x="332"
+                                  x="324"
                                   y="38"
                                   textAnchor="middle"
-                                  fontSize="9.5"
+                                  fontSize="8.5"
                                   fontWeight="900"
                                   fill={isZero ? "#94a3b8" : "#0f172a"}
                                 >
-                                  {resultData.venn3.center}
+                                  {`${resultData.venn3.center}${resultData.venn3.centerCount ? ` (${resultData.venn3.centerCount})` : ""}`}
                                 </text>
                               </g>
                             );

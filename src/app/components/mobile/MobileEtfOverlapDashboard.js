@@ -927,9 +927,9 @@ export default function MobileEtfOverlapDashboard({
                                   );
                                 })}
                                 {[
-                                  { key: "p12", delay: "290ms", points: "82,29 164,29 190,54", cx: 190, cy: 54, rectX: 14, rectY: 10, strokeColor: resultEtfs[0].color, textColor: resultEtfs[0].color, etfA: resultEtfs[0], etfB: resultEtfs[1], val: resultData.venn3.p12 },
-                                  { key: "p13", delay: "340ms", points: "82,196 112,196 138,144", cx: 138, cy: 144, rectX: 14, rectY: 177, strokeColor: resultEtfs[2].color, textColor: resultEtfs[2].color, etfA: resultEtfs[0], etfB: resultEtfs[2], val: resultData.venn3.p13 },
-                                  { key: "p23", delay: "390ms", points: "298,196 268,196 242,144", cx: 242, cy: 144, rectX: 298, rectY: 177, strokeColor: "#10b981", textColor: "#059669", etfA: resultEtfs[1], etfB: resultEtfs[2], val: resultData.venn3.p23 },
+                                  { key: "p12", delay: "290ms", points: "98,29 164,29 190,54", cx: 190, cy: 54, rectX: 14, rectY: 10, strokeColor: resultEtfs[0].color, textColor: resultEtfs[0].color, etfA: resultEtfs[0], etfB: resultEtfs[1], val: resultData.venn3.p12, count: resultData.venn3.p12Count },
+                                  { key: "p13", delay: "340ms", points: "98,196 116,196 138,144", cx: 138, cy: 144, rectX: 14, rectY: 177, strokeColor: resultEtfs[2].color, textColor: resultEtfs[2].color, etfA: resultEtfs[0], etfB: resultEtfs[2], val: resultData.venn3.p13, count: resultData.venn3.p13Count },
+                                  { key: "p23", delay: "390ms", points: "282,196 264,196 242,144", cx: 242, cy: 144, rectX: 282, rectY: 177, strokeColor: "#10b981", textColor: "#059669", etfA: resultEtfs[1], etfB: resultEtfs[2], val: resultData.venn3.p23, count: resultData.venn3.p23Count },
                                 ].map((c) => {
                                   const isZero = c.val === "0%" || c.val === "0.0%";
                                   const lineColor = isZero ? "#cbd5e1" : c.strokeColor;
@@ -953,15 +953,15 @@ export default function MobileEtfOverlapDashboard({
                                           });
                                         }}
                                       >
-                                        <rect x={c.rectX} y={c.rectY} width="68" height="38" rx="8" fill="#ffffff" fillOpacity="0.95" stroke={lineColor} strokeOpacity="0.6" strokeWidth="1.2" />
+                                        <rect x={c.rectX} y={c.rectY} width="84" height="38" rx="8" fill="#ffffff" fillOpacity="0.95" stroke={lineColor} strokeOpacity="0.6" strokeWidth="1.2" />
                                         <text x={c.rectX + 7} y={c.rectY + 11} textAnchor="start" fontSize="7.5" fontWeight="800" fill={labelColor}>
-                                          · {getShortEtfLabel(c.etfA, 7)}
+                                          · {getShortEtfLabel(c.etfA, 9)}
                                         </text>
                                         <text x={c.rectX + 7} y={c.rectY + 21} textAnchor="start" fontSize="7.5" fontWeight="800" fill={labelColor}>
-                                          · {getShortEtfLabel(c.etfB, 7)}
+                                          · {getShortEtfLabel(c.etfB, 9)}
                                         </text>
-                                        <text x={c.rectX + 34} y={c.rectY + 33} textAnchor="middle" fontSize="9.5" fontWeight="900" fill={isZero ? "#94a3b8" : "#0f172a"}>
-                                          {c.val}
+                                        <text x={c.rectX + 42} y={c.rectY + 33} textAnchor="middle" fontSize="8.5" fontWeight="900" fill={isZero ? "#94a3b8" : "#0f172a"}>
+                                          {`${c.val}${c.count ? ` (${c.count})` : ""}`}
                                         </text>
                                       </g>
                                     </g>
@@ -972,12 +972,12 @@ export default function MobileEtfOverlapDashboard({
                                   const lineColor = isZero ? "#cbd5e1" : "#0d9488";
                                   return (
                                     <g className="opacity-0 animate-fade-in" style={{ animationDelay: "420ms" }}>
-                                      <polyline points="298,29 252,29 190,111" fill="none" stroke={lineColor} strokeWidth="1.2" strokeDasharray="3 2" />
+                                      <polyline points="282,29 252,29 190,111" fill="none" stroke={lineColor} strokeWidth="1.2" strokeDasharray="3 2" />
                                       <circle cx="190" cy="111" r="2.6" fill={lineColor} />
-                                      <rect x="298" y="14" width="68" height="30" rx="9" fill={isZero ? "#ffffff" : "#f0fdfa"} fillOpacity="0.95" stroke={lineColor} strokeOpacity={isZero ? "0.8" : "0.45"} strokeWidth="1.2" />
-                                      <text x="332" y="26" textAnchor="middle" fontSize="8.5" fontWeight="800" fill={isZero ? "#94a3b8" : "#0f766e"}>공통</text>
-                                      <text x="332" y="38" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={isZero ? "#94a3b8" : "#0f172a"}>
-                                        {resultData.venn3.center}
+                                      <rect x="282" y="14" width="84" height="30" rx="9" fill={isZero ? "#ffffff" : "#f0fdfa"} fillOpacity="0.95" stroke={lineColor} strokeOpacity={isZero ? "0.8" : "0.45"} strokeWidth="1.2" />
+                                      <text x="324" y="26" textAnchor="middle" fontSize="8.5" fontWeight="800" fill={isZero ? "#94a3b8" : "#0f766e"}>공통</text>
+                                      <text x="324" y="38" textAnchor="middle" fontSize="8.5" fontWeight="900" fill={isZero ? "#94a3b8" : "#0f172a"}>
+                                        {`${resultData.venn3.center}${resultData.venn3.centerCount ? ` (${resultData.venn3.centerCount})` : ""}`}
                                       </text>
                                     </g>
                                   );

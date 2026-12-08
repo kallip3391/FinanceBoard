@@ -265,7 +265,11 @@ export async function POST(request) {
         p12: `${p12.pct}%`,
         p13: `${p13.pct}%`,
         p23: `${p23.pct}%`,
+        p12Count: `${p12.count}종목`,
+        p13Count: `${p13.count}종목`,
+        p23Count: `${p23.count}종목`,
         center: `${centerPct}%`,
+        centerCount: `${allCommonCount}종목`,
         solo: etfResults.map((_, idx) => ({
           pct: `${uniqueSplit[idx]?.uniquePct ?? 0}%`,
           count: `${soloCounts[idx] ?? 0}종목`
