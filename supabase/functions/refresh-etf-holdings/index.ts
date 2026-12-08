@@ -362,6 +362,55 @@ function parseCsvLine(line: string): string[] {
   return out;
 }
 
+function resolveDomesticProxyTicker(baseIndexName?: string, etfName?: string): string | null {
+  const combined = `${baseIndexName || ""} ${etfName || ""}`;
+  if (/레버리지|인버스|곱버스|선물|커버드콜|타겟|프리미엄|trs|2x|3x|inverse|leverage|covered/i.test(combined)) {
+    return null;
+  }
+  if (/s&p\s*500/i.test(combined)) return "SPY";
+  if (/nasdaq[\s-]*100|나스닥\s*100/i.test(combined)) return "QQQ";
+  if (/dow\s*jones.*dividend\s*100|미국배당다우존스/i.test(combined)) return "SCHD";
+  return null;
+}
+
+async function fetchWiseReportDomesticHoldings(cleanCode: string) {
+  try {
+    const res = await fetch(`https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=${encodeURIComponent(cleanCode)}`, {
+      headers: {
+        ...standardHeaders,
+        Referer: `https://finance.naver.com/item/coinfo.naver?code=${cleanCode}`,
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+
+    let summaryData: Record<string, string> | null = null;
+    const summaryMatch = html.match(/var summary_data\s*=\s*(\{[\s\S]*?\});/);
+    if (summaryMatch) {
+      try {
+        summaryData = JSON.parse(summaryMatch[1]);
+      } catch {
+        summaryData = null;
+      }
+    }
+
+    let cuData: { grid_data?: Array<{ STK_NM_KOR?: string; ETF_WEIGHT?: number | null }> } | null = null;
+    const cuMatch = html.match(/var CU_data\s*=\s*(\{[\s\S]*?\});/);
+    if (cuMatch) {
+      try {
+        cuData = JSON.parse(cuMatch[1]);
+      } catch {
+        cuData = null;
+      }
+    }
+
+    return { summaryData, cuData };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchDomesticEtfHoldings(code: string, fallbackName: string, fallbackExchange: string): Promise<EtfFetchResult> {
   const cleanCode = String(code || "").replace(/\.(KS|KQ)$/i, "").trim();
 
@@ -421,6 +470,63 @@ async function fetchDomesticEtfHoldings(code: string, fallbackName: string, fall
   }
 
   const intJson = await intPromise;
+  let source = "NAVER_ETF";
+  let resolvedName = fallbackName || intJson?.stockName || cleanCode;
+  let isBondOrNonEquity = false;
+
+  if (holdingsMap.size === 0) {
+    const wr = await fetchWiseReportDomesticHoldings(cleanCode);
+    if (wr?.summaryData?.CMP_KOR && (!fallbackName || fallbackName === cleanCode)) {
+      resolvedName = wr.summaryData.CMP_KOR;
+    }
+    const etfTypeStr = `${wr?.summaryData?.ETF_TYP_SVC_NM || ""} ${resolvedName}`;
+    if (/채권|국채|금리|통안|회사채|머니마켓|CD금리|KOFR|원자재|금현물|은선물|원유/i.test(etfTypeStr)) {
+      isBondOrNonEquity = true;
+    }
+
+    const gridData = Array.isArray(wr?.cuData?.grid_data) ? wr.cuData.grid_data : [];
+    for (const item of gridData) {
+      const name = String(item.STK_NM_KOR || "").trim();
+      const weight = Number(item.ETF_WEIGHT);
+      if (!name || !Number.isFinite(weight) || weight <= 0) continue;
+      if (/^(원화현금|현금|외화예금|원화예수금|예수금|미수금|미지급금|설정현금액)$/i.test(name)) continue;
+
+      const key = normalizeHoldingKey("", name);
+      if (!key) continue;
+
+      const existing = holdingsMap.get(key);
+      if (existing) {
+        existing.weight = Number((existing.weight + weight).toFixed(4));
+      } else {
+        holdingsMap.set(key, {
+          key,
+          code: key,
+          hasTicker: false,
+          name,
+          weight: Number(weight.toFixed(4)),
+          sector: inferSector(key, name),
+        });
+      }
+    }
+
+    if (holdingsMap.size > 0) {
+      totalCount = holdingsMap.size;
+      source = "WISEREPORT_CU";
+    } else if (!isBondOrNonEquity) {
+      const proxyTicker = resolveDomesticProxyTicker(wr?.summaryData?.BASE_IDX_NM_KOR, resolvedName);
+      if (proxyTicker) {
+        const proxyData = await fetchOverseasEtfHoldings(proxyTicker, proxyTicker, "US");
+        if (proxyData?.holdings?.length > 0 && !proxyData.isPartialTop25) {
+          for (const h of proxyData.holdings) {
+            holdingsMap.set(h.key, { ...h });
+          }
+          totalCount = proxyData.totalHoldings || proxyData.holdings.length;
+          source = `WISEREPORT_PROXY_${proxyTicker}`;
+        }
+      }
+    }
+  }
+
   const holdings = Array.from(holdingsMap.values()).sort((a, b) => b.weight - a.weight);
   const exchangeCode = fallbackExchange === "KQ" || fallbackExchange === "KOSDAQ" ? "KQ" : "KS";
 
@@ -428,12 +534,13 @@ async function fetchDomesticEtfHoldings(code: string, fallbackName: string, fall
     code: cleanCode,
     symbol: `${cleanCode}.${exchangeCode}`,
     exchangeCode,
-    name: fallbackName || intJson?.stockName || cleanCode,
+    name: resolvedName,
     isDom: true,
+    isBondOrNonEquity,
     totalHoldings: totalCount || holdings.length,
     holdings,
     yahooSectors: null,
-    source: "NAVER_ETF",
+    source,
   };
 }
 
@@ -742,6 +849,20 @@ function isEligibleForDbCache(data: EtfFetchResult): boolean {
   );
 }
 
+function parseJwtRole(authHeader: string): string | null {
+  try {
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    return typeof payload?.role === "string" ? payload.role : null;
+  } catch {
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -752,12 +873,29 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     const authHeader = req.headers.get("authorization") || "";
     const secretHeader = req.headers.get("x-cron-secret") || "";
+    const jwtRole = parseJwtRole(authHeader);
+
+    const isServiceRoleJwt = jwtRole === "service_role";
+    const isExactServiceKey = Boolean(serviceRoleKey && authHeader === `Bearer ${serviceRoleKey}`);
+    const isCronSecretMatch = Boolean(
+      cronSecret && (secretHeader === cronSecret || authHeader === `Bearer ${cronSecret}`)
+    );
 
     const isAuthorized = cronSecret
-      ? secretHeader === cronSecret || authHeader === `Bearer ${cronSecret}` || (serviceRoleKey && authHeader === `Bearer ${serviceRoleKey}`)
-      : Boolean(serviceRoleKey && authHeader === `Bearer ${serviceRoleKey}`);
+      ? isCronSecretMatch || isExactServiceKey || isServiceRoleJwt
+      : isExactServiceKey || isServiceRoleJwt;
+
+    console.log("[refresh-etf-holdings] request received", {
+      method: req.method,
+      hasAuthHeader: Boolean(authHeader),
+      jwtRole,
+      isExactServiceKey,
+      isServiceRoleJwt,
+      isAuthorized,
+    });
 
     if (!isAuthorized) {
+      console.warn("[refresh-etf-holdings] unauthorized request rejected (401)");
       return new Response(JSON.stringify({ ok: false, error: "Unauthorized" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -779,6 +917,7 @@ Deno.serve(async (req) => {
     }
 
     const list = Array.isArray(rows) ? rows : [];
+    console.log(`[refresh-etf-holdings] loaded ${list.length} ETF(s) from etf_holdings_cache`);
     const results: Array<Record<string, unknown>> = [];
     let updatedCount = 0;
     let skippedCount = 0;
@@ -795,16 +934,18 @@ Deno.serve(async (req) => {
 
         if (!isEligibleForDbCache(freshData)) {
           skippedCount += 1;
+          const reason = freshData.isPartialTop25
+            ? "partial_top25_only"
+            : freshData.isIndividualStock
+              ? "individual_stock"
+              : freshData.isBondOrNonEquity
+                ? "non_equity"
+                : "empty_holdings";
+          console.log(`[refresh-etf-holdings] [${row.code}] skipped: ${reason}`);
           results.push({
             code: row.code,
             status: "skipped",
-            reason: freshData.isPartialTop25
-              ? "partial_top25_only"
-              : freshData.isIndividualStock
-                ? "individual_stock"
-                : freshData.isBondOrNonEquity
-                  ? "non_equity"
-                  : "empty_holdings",
+            reason,
           });
         } else {
           const { error: upsertErr } = await supabase
@@ -826,9 +967,13 @@ Deno.serve(async (req) => {
 
           if (upsertErr) {
             failedCount += 1;
+            console.error(`[refresh-etf-holdings] [${row.code}] upsert error:`, upsertErr.message);
             results.push({ code: row.code, status: "failed", reason: upsertErr.message });
           } else {
             updatedCount += 1;
+            console.log(
+              `[refresh-etf-holdings] [${row.code}] updated (${freshData.totalHoldings} holdings, source=${freshData.source})`
+            );
             results.push({
               code: row.code,
               status: "updated",
@@ -839,10 +984,12 @@ Deno.serve(async (req) => {
         }
       } catch (e) {
         failedCount += 1;
+        const msg = e instanceof Error ? e.message : String(e);
+        console.error(`[refresh-etf-holdings] [${row.code}] exception:`, msg);
         results.push({
           code: row.code,
           status: "failed",
-          reason: e instanceof Error ? e.message : String(e),
+          reason: msg,
         });
       }
 
@@ -850,6 +997,10 @@ Deno.serve(async (req) => {
         await new Promise((r) => setTimeout(r, 350));
       }
     }
+
+    console.log(
+      `[refresh-etf-holdings] finished: total=${list.length}, updated=${updatedCount}, skipped=${skippedCount}, failed=${failedCount}`
+    );
 
     return new Response(
       JSON.stringify({

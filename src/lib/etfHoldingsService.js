@@ -202,6 +202,56 @@ async function getYahooCrumb() {
   }
 }
 
+function resolveDomesticProxyTicker(baseIndexName, etfName) {
+  const combined = `${baseIndexName || ''} ${etfName || ''}`;
+  // 레버리지/인버스/선물/커버드콜/TRS 등 파생형은 단순 지수 복제로 대체하지 않음
+  if (/레버리지|인버스|곱버스|선물|커버드콜|타겟|프리미엄|trs|2x|3x|inverse|leverage|covered/i.test(combined)) {
+    return null;
+  }
+  if (/s&p\s*500/i.test(combined)) return 'SPY';
+  if (/nasdaq[\s-]*100|나스닥\s*100/i.test(combined)) return 'QQQ';
+  if (/dow\s*jones.*dividend\s*100|미국배당다우존스/i.test(combined)) return 'SCHD';
+  return null;
+}
+
+async function fetchWiseReportDomesticHoldings(cleanCode) {
+  try {
+    const res = await fetch(`https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=${encodeURIComponent(cleanCode)}`, {
+      headers: {
+        ...standardHeaders,
+        Referer: `https://finance.naver.com/item/coinfo.naver?code=${cleanCode}`
+      },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+
+    let summaryData = null;
+    const summaryMatch = html.match(/var summary_data\s*=\s*(\{[\s\S]*?\});/);
+    if (summaryMatch) {
+      try {
+        summaryData = JSON.parse(summaryMatch[1]);
+      } catch {
+        summaryData = null;
+      }
+    }
+
+    let cuData = null;
+    const cuMatch = html.match(/var CU_data\s*=\s*(\{[\s\S]*?\});/);
+    if (cuMatch) {
+      try {
+        cuData = JSON.parse(cuMatch[1]);
+      } catch {
+        cuData = null;
+      }
+    }
+
+    return { summaryData, cuData };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchDomesticEtfHoldings(etfInput, bypassMemoryCache = false) {
   const cleanCode = String(etfInput.code || etfInput.symbol || '').replace(/\.(KS|KQ)$/i, '').trim();
   const cacheKey = `DOM_${cleanCode}`;
@@ -268,6 +318,65 @@ async function fetchDomesticEtfHoldings(etfInput, bypassMemoryCache = false) {
   }
 
   const intJson = await intPromise;
+  let source = 'NAVER_ETF';
+  let resolvedName = etfInput.name || intJson?.stockName || cleanCode;
+  let isBondOrNonEquity = false;
+
+  // 네이버 모바일 etfPortfolio API가 404인 경우 WiseReport CU_data 폴백
+  if (holdingsMap.size === 0) {
+    const wr = await fetchWiseReportDomesticHoldings(cleanCode);
+    if (wr?.summaryData?.CMP_KOR && (!etfInput.name || etfInput.name === cleanCode)) {
+      resolvedName = wr.summaryData.CMP_KOR;
+    }
+    const etfTypeStr = `${wr?.summaryData?.ETF_TYP_SVC_NM || ''} ${resolvedName}`;
+    if (/채권|국채|금리|통안|회사채|머니마켓|CD금리|KOFR|원자재|금현물|은선물|원유/i.test(etfTypeStr)) {
+      isBondOrNonEquity = true;
+    }
+
+    const gridData = Array.isArray(wr?.cuData?.grid_data) ? wr.cuData.grid_data : [];
+    for (const item of gridData) {
+      const name = String(item.STK_NM_KOR || '').trim();
+      const weight = Number(item.ETF_WEIGHT);
+      if (!name || !Number.isFinite(weight) || weight <= 0) continue;
+      if (/^(원화현금|현금|외화예금|원화예수금|예수금|미수금|미지급금|설정현금액)$/i.test(name)) continue;
+
+      const key = normalizeHoldingKey('', name);
+      if (!key) continue;
+
+      const existing = holdingsMap.get(key);
+      if (existing) {
+        existing.weight = Number((existing.weight + weight).toFixed(4));
+      } else {
+        holdingsMap.set(key, {
+          key,
+          code: key,
+          hasTicker: false,
+          name,
+          weight: Number(weight.toFixed(4)),
+          sector: inferSector(key, name)
+        });
+      }
+    }
+
+    if (holdingsMap.size > 0) {
+      totalCount = holdingsMap.size;
+      source = 'WISEREPORT_CU';
+    } else if (!isBondOrNonEquity) {
+      // 국내 상장 해외지수 추종 ETF(S&P500, 나스닥100 등)는 WiseReport 비중이 null이므로 추종 지수 ETF로 보완
+      const proxyTicker = resolveDomesticProxyTicker(wr?.summaryData?.BASE_IDX_NM_KOR, resolvedName);
+      if (proxyTicker) {
+        const proxyData = await fetchOverseasEtfHoldings({ symbol: proxyTicker, code: proxyTicker }, bypassMemoryCache);
+        if (proxyData?.holdings?.length > 0 && !proxyData.isPartialTop25) {
+          for (const h of proxyData.holdings) {
+            holdingsMap.set(h.key, { ...h });
+          }
+          totalCount = proxyData.totalHoldings || proxyData.holdings.length;
+          source = `WISEREPORT_PROXY_${proxyTicker}`;
+        }
+      }
+    }
+  }
+
   const holdings = Array.from(holdingsMap.values()).sort((a, b) => b.weight - a.weight);
   const exchangeCode =
     etfInput.market === 'KOSDAQ' || etfInput.market === 'KQ' || String(etfInput.symbol || '').endsWith('.KQ')
@@ -278,12 +387,13 @@ async function fetchDomesticEtfHoldings(etfInput, bypassMemoryCache = false) {
     code: cleanCode,
     symbol: etfInput.symbol || `${cleanCode}.${exchangeCode}`,
     exchangeCode,
-    name: etfInput.name || intJson?.stockName || cleanCode,
+    name: resolvedName,
     isDom: true,
+    isBondOrNonEquity,
     totalHoldings: totalCount || holdings.length,
     holdings,
     yahooSectors: null,
-    source: 'NAVER_ETF'
+    source
   };
 
   if (holdings.length > 0) {
