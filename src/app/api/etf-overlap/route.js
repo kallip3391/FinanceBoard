@@ -529,14 +529,19 @@ async function getSecMfIndex() {
   return null;
 }
 
+const NPORT_TICKER_ALIAS = {
+  QQQ: 'QQQM'
+};
+
 async function fetchSecNportHoldings(symbol) {
   try {
     const mfIndex = await getSecMfIndex();
-    const meta = mfIndex?.get(symbol);
+    const lookupSym = NPORT_TICKER_ALIAS[symbol] || symbol;
+    const meta = mfIndex?.get(lookupSym);
     if (!meta?.cik || !meta?.seriesId) return null;
 
-    // seriesId 기준으로 해당 ETF의 최신 NPORT-P 공시 직접 조회
-    const atomUrl = `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(meta.seriesId)}&type=NPORT-P&dateb=&owner=include&count=3&output=atom`;
+    // seriesId 기준으로 해당 ETF의 최신 NPORT-P 공시 직접 조회 (count는 SEC 규격상 10 단위 필수)
+    const atomUrl = `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(meta.seriesId)}&type=NPORT-P&dateb=&owner=include&count=10&output=atom`;
     const atomRes = await fetch(atomUrl, { headers: SEC_HEADERS, signal: AbortSignal.timeout(7000) });
     if (!atomRes.ok) return null;
     const atomXml = await atomRes.text();
@@ -593,6 +598,8 @@ async function fetchSecNportHoldings(symbol) {
         block.match(/<ticker>([^<]+)<\/ticker>/) ||
         block.match(/otherDesc="TICKER"[^>]*value="([^"]+)"/i);
       const rawTicker = tickerMatch ? decodeXmlEntities(tickerMatch[1]).trim() : '';
+      const cusipMatch = block.match(/<cusip>([^<]+)<\/cusip>/);
+      const rawCusip = cusipMatch ? cusipMatch[1].trim().toUpperCase() : '';
       const hasTicker = Boolean(rawTicker && rawTicker !== 'N/A');
       const key = normalizeHoldingKey(hasTicker ? rawTicker : '', name);
       if (!key) continue;
@@ -604,6 +611,7 @@ async function fetchSecNportHoldings(symbol) {
         holdingsMap.set(key, {
           key,
           code: key,
+          cusip: rawCusip && rawCusip !== '000000000' ? rawCusip : '',
           hasTicker,
           name,
           weight: Number(weight.toFixed(4)),
@@ -832,14 +840,18 @@ export async function POST(request) {
 
     const n = etfResults.length;
 
-    // 2. 전체 종목 유니버스 합집합 맵 구성 (티커 우선 매칭 + 회사명 교차 매칭)
+    // 2. 전체 종목 유니버스 합집합 맵 구성 (티커 우선 매칭 -> CUSIP 매칭 -> 회사명 교차 매칭)
     const nameToKeyMap = new Map();
+    const cusipToKeyMap = new Map();
     etfResults.forEach((etf) => {
       for (const h of etf.holdings) {
         if (h.hasTicker !== false) {
           const normName = normalizeCompanyName(h.name);
           if (normName && !nameToKeyMap.has(normName)) {
             nameToKeyMap.set(normName, h.key);
+          }
+          if (h.cusip && !cusipToKeyMap.has(h.cusip)) {
+            cusipToKeyMap.set(h.cusip, h.key);
           }
         }
       }
@@ -851,8 +863,17 @@ export async function POST(request) {
         let resolvedKey = h.key;
         if (h.hasTicker === false) {
           const normName = normalizeCompanyName(h.name);
-          if (normName && nameToKeyMap.has(normName)) {
+          if (h.cusip && cusipToKeyMap.has(h.cusip)) {
+            resolvedKey = cusipToKeyMap.get(h.cusip);
+          } else if (normName && nameToKeyMap.has(normName)) {
             resolvedKey = nameToKeyMap.get(normName);
+          } else if (h.cusip) {
+            // 티커가 없는 경우 CUSIP 기반 키로 동일 종목 통합
+            if (!cusipToKeyMap.has(h.cusip)) {
+              cusipToKeyMap.set(h.cusip, resolvedKey);
+            } else {
+              resolvedKey = cusipToKeyMap.get(h.cusip);
+            }
           }
         }
         let entry = universeMap.get(resolvedKey);
