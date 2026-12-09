@@ -1204,10 +1204,10 @@ export default function TradesPnLPage() {
                               <span
                                 className={`font-mono font-semibold text-[11px] w-[62px] shrink-0 truncate ${
                                   item.txType === 'OTHER'
-                                    ? "text-amber-700"
+                                    ? "text-emerald-600"
                                     : item.isKRW
                                     ? "text-blue-600"
-                                    : "text-emerald-700"
+                                    : "text-amber-600"
                                 }`}
                               >
                                 {formatStockCode(item.code)}
@@ -1215,10 +1215,10 @@ export default function TradesPnLPage() {
                               <span
                                 className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md border shrink-0 text-center leading-none ${
                                   item.txType === 'OTHER'
-                                    ? "bg-amber-50 text-amber-700 border-amber-300"
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-300"
                                     : item.isKRW
                                     ? "bg-blue-50 text-blue-600 border-blue-200"
-                                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-amber-50 text-amber-700 border-amber-300"
                                 }`}
                               >
                                 {item.txType === 'OTHER' ? "기타" : (item.isKRW ? "국내" : "해외")}
