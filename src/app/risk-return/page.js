@@ -612,10 +612,10 @@ function RiskReturnScatterChart({
 
     const W = compact ? 360 : 960;
     const H = compact ? 335 : 475;
-    const padL = compact ? 44 : 64;
-    const padR = compact ? 12 : 20;
-    const padT = compact ? 8 : 14;
-    const padB = 38;
+    const padL = compact ? 56 : 64;
+    const padR = compact ? 14 : 20;
+    const padT = compact ? 14 : 14;
+    const padB = compact ? 48 : 38;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -908,11 +908,18 @@ function RiskReturnScatterChart({
         {/* 축 눈금 */}
         {yTicks.map((val, idx) => {
           const yy = py(val);
+          const yOffset = compact
+            ? idx === yTicks.length - 1
+              ? 8
+              : idx === 0
+                ? 1
+                : 4
+            : 4;
           return (
             <text
               key={`y-${xMode}-${val}`}
               x={padL - 8}
-              y={yy + 4}
+              y={yy + yOffset}
               textAnchor="end"
               fontSize="11.5"
               fontWeight="600"
@@ -930,7 +937,7 @@ function RiskReturnScatterChart({
             <text
               key={`x-${xMode}-${val}`}
               x={xx}
-              y={padT + plotH + 14}
+              y={padT + plotH + (compact ? 15 : 14)}
               textAnchor="middle"
               fontSize="11.5"
               fontWeight="600"
@@ -947,7 +954,7 @@ function RiskReturnScatterChart({
         <text
           key={`x-title-${xMode}`}
           x={padL + plotW / 2}
-          y={H - 6}
+          y={compact ? H - 14 : H - 6}
           textAnchor="middle"
           fontSize="12"
           fontWeight="700"

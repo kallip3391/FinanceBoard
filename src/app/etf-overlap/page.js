@@ -1836,7 +1836,7 @@ export default function EtfOverlapPage() {
             : "left-5";
         return (
         <div
-          className={`fixed z-[9999] pointer-events-none -translate-y-full pb-2 transition-[top,left] duration-150 ease-out ${
+          className={`fixed z-[9999] pointer-events-none -translate-y-full pb-2 w-max max-w-[calc(100vw-24px)] transition-[top,left] duration-150 ease-out ${
             isMobileViewport ? "-translate-x-1/2" : activeStockTooltip.alignRight ? "-translate-x-full" : ""
           }`}
           style={{
@@ -1846,7 +1846,7 @@ export default function EtfOverlapPage() {
         >
           {activeStockTooltip.pair ? (
             <div
-              className={`relative bg-slate-900/95 text-white text-xs px-3 py-2 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 space-y-1.5 max-w-[calc(100vw-24px)] ${
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-2 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 space-y-1.5 ${
                 isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
               }`}
             >
@@ -1865,7 +1865,7 @@ export default function EtfOverlapPage() {
                   >
                     {etf.isDom ? "국내" : "해외"}
                   </span>
-                  <span className="font-bold text-white tracking-tight min-w-0 truncate">
+                  <span className="font-bold text-white tracking-tight min-w-0 break-keep leading-snug">
                     {etf.name || etf.code}
                   </span>
                   {etf.code && (
@@ -1885,7 +1885,7 @@ export default function EtfOverlapPage() {
             </div>
           ) : (
             <div
-              className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 max-w-[calc(100vw-24px)] ${
+              className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 ${
                 isStockTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
               }`}
             >
@@ -1898,7 +1898,7 @@ export default function EtfOverlapPage() {
               >
                 {activeStockTooltip.isDomestic ? "국내" : "해외"}
               </span>
-              <span className="font-bold text-white tracking-tight min-w-0 truncate">
+              <span className="font-bold text-white tracking-tight min-w-0 break-keep leading-snug">
                 {activeStockTooltip.name}
               </span>
               {activeStockTooltip.code && (

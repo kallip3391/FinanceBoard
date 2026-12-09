@@ -858,7 +858,7 @@ export default function MobileBacktestDashboard({
                           setInitialAmount(clean === "" ? "" : Number(clean));
                         }}
                         placeholder="0"
-                        className="w-full pl-3 pr-7 py-2 text-sm font-black bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-indigo-500 text-right tabular-nums"
+                        className="mobile-compact-input w-full pl-2.5 pr-6 py-2 text-xs font-black bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-indigo-500 text-right tabular-nums"
                       />
                       <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">
                         원
@@ -889,7 +889,7 @@ export default function MobileBacktestDashboard({
                           setMonthlyContribution(clean === "" ? "" : Number(clean));
                         }}
                         placeholder="0"
-                        className="w-full pl-3 pr-7 py-2 text-sm font-black bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-indigo-500 text-right tabular-nums"
+                        className="mobile-compact-input w-full pl-2.5 pr-6 py-2 text-xs font-black bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-indigo-500 text-right tabular-nums"
                       />
                       <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">
                         원
@@ -1012,7 +1012,7 @@ export default function MobileBacktestDashboard({
                   type="button"
                   onClick={handleRunBacktest}
                   disabled={loading}
-                  className={`w-full py-3 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
+                  className={`w-full py-3 !mt-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
                     portfolio.length === 0
                       ? "bg-slate-200 text-slate-400 shadow-none"
                       : "bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-lg shadow-indigo-500/25 active:scale-[0.98]"

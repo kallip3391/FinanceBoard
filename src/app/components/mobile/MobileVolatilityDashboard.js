@@ -365,7 +365,7 @@ export default function MobileVolatilityDashboard({
             </div>
             <div className="min-w-0">
               <h1 className="text-base font-extrabold text-slate-800 tracking-tight leading-tight truncate">
-                종목 변동성 &amp; 표준편차 분석
+                종목 변동성 · 표준편차 분석
               </h1>
               <span className="text-[11px] font-semibold text-slate-400 leading-[24px] block truncate">
                 변동성 지표 및 정규분포 분석
@@ -762,15 +762,15 @@ export default function MobileVolatilityDashboard({
                           </div>
                           <div className="space-y-0.5 tabular-nums leading-tight">
                             <div className="flex items-baseline justify-between gap-1">
-                              <span className="text-[10.5px] font-bold text-slate-400 shrink-0">하단</span>
-                              <span className="text-[14.5px] font-black text-emerald-600 tracking-tight text-right">
-                                <MobileRollingNumber value={stats.lower1s} formatFn={formatPrice} />
-                              </span>
-                            </div>
-                            <div className="flex items-baseline justify-between gap-1">
                               <span className="text-[10.5px] font-bold text-slate-400 shrink-0">상단</span>
                               <span className="text-[14.5px] font-black text-emerald-600 tracking-tight text-right">
                                 <MobileRollingNumber value={stats.upper1s} formatFn={formatPrice} />
+                              </span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-1">
+                              <span className="text-[10.5px] font-bold text-slate-400 shrink-0">하단</span>
+                              <span className="text-[14.5px] font-black text-emerald-600 tracking-tight text-right">
+                                <MobileRollingNumber value={stats.lower1s} formatFn={formatPrice} />
                               </span>
                             </div>
                           </div>

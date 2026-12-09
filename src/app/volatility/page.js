@@ -870,7 +870,7 @@ export default function VolatilityPage() {
           </div>
           <div>
             <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-              종목 변동성 & 위험(표준편차) 분석
+              종목 변동성 · 표준편차 분석
             </h1>
             <p className="text-xs md:text-sm font-medium text-slate-500 mt-0.5">
               과거 가격 데이터를 기반으로 한 변동성 지표 및 정규분포 분석

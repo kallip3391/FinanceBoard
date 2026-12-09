@@ -167,6 +167,7 @@ export default function MobileRiskReturnDashboard({
   const runTooltipTimerRef = useRef(null);
   const stockTooltipTimerRef = useRef(null);
   const outsideDismissCleanupRef = useRef(null);
+  const tableHeaderScrollRef = useRef(null);
 
   const dismissPopups = () => {
     if (stockTooltipTimerRef.current) {
@@ -893,42 +894,52 @@ export default function MobileRiskReturnDashboard({
                       </div>
                     )}
 
-                    {/* [3번 탭] 성과비교 (비고 제외, 가로/세로 스크롤, 제목 고정 + 좌우 동시 이동) */}
+                    {/* [3번 탭] 성과비교 (좌측 종목 고정 + 상하/좌우 분리 스크롤) */}
                     {resultTab === 2 && (
-                      <div className="h-full flex flex-col animate-fade-in">
+                      <div className="h-full flex flex-col rounded-xl border border-slate-200/80 overflow-hidden bg-white animate-fade-in">
+                        {/* 상단 고정 헤더 */}
+                        <div className="flex bg-slate-50 text-slate-500 border-b border-slate-200 text-xs shrink-0">
+                          <div className="w-[132px] shrink-0 h-[36px] px-2 flex items-center justify-center font-bold border-r border-slate-200/80">
+                            종목
+                          </div>
+                          <div
+                            ref={tableHeaderScrollRef}
+                            className="flex-1 min-w-0 overflow-hidden"
+                          >
+                            <div
+                              className="flex items-center h-[36px]"
+                              style={{ width: "364px" }}
+                            >
+                              <div className="w-[76px] shrink-0 px-1.5 text-center font-bold whitespace-nowrap">
+                                비중
+                              </div>
+                              <div className="w-[96px] shrink-0 px-1.5 text-center font-bold whitespace-nowrap">
+                                연평균 수익률
+                              </div>
+                              <div className="w-[96px] shrink-0 px-1.5 text-center font-bold whitespace-nowrap">
+                                연환산 변동성
+                              </div>
+                              <div className="w-[96px] shrink-0 px-1.5 text-center font-bold whitespace-nowrap">
+                                최대낙폭 (MDD)
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 본문 영역 (상하 스크롤) */}
                         <div
-                          className="flex-1 min-h-0 overflow-auto mobile-hidden-scrollbar rounded-xl border border-slate-200/80"
+                          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain mobile-hidden-scrollbar"
                           onScroll={() => setHoveredStockTooltip?.(null)}
                         >
-                          <table className="min-w-[490px] w-full text-xs tabular-nums border-collapse">
-                            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 sticky top-0 z-20 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
-                              <tr>
-                                <th className="py-2.5 px-2 text-center font-bold whitespace-nowrap w-[132px] min-w-[132px] max-w-[132px] sticky left-0 z-30 bg-slate-50 border-r border-slate-200/80">
-                                  종목
-                                </th>
-                                <th className="py-2.5 px-2.5 text-center font-bold whitespace-nowrap min-w-[76px] bg-slate-50">
-                                  비중
-                                </th>
-                                <th className="py-2.5 px-3 text-center font-bold whitespace-nowrap min-w-[92px] bg-slate-50">
-                                  연평균 수익률
-                                </th>
-                                <th className="py-2.5 px-3 text-center font-bold whitespace-nowrap min-w-[92px] bg-slate-50">
-                                  연환산 변동성
-                                </th>
-                                <th className="py-2.5 px-3 text-center font-bold whitespace-nowrap min-w-[90px] bg-slate-50">
-                                  최대낙폭 (MDD)
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 bg-white">
-                              {visibleMixEntries.length === 0 ? (
-                                <tr>
-                                  <td colSpan={5} className="py-12 text-center text-xs font-bold text-slate-400">
-                                    선택된 프로파일 조합이 없습니다.
-                                  </td>
-                                </tr>
-                              ) : (
-                                visibleMixEntries.map(({ row, idx }, visibleIdx) => {
+                          {visibleMixEntries.length === 0 ? (
+                            <div className="py-12 text-center text-xs font-bold text-slate-400">
+                              선택된 프로파일 조합이 없습니다.
+                            </div>
+                          ) : (
+                            <div className="flex items-start">
+                              {/* 좌측 고정 종목명 컬럼 */}
+                              <div className="w-[132px] shrink-0 border-r border-slate-100 divide-y divide-slate-100 bg-white">
+                                {visibleMixEntries.map(({ row, idx }, visibleIdx) => {
                                   const active = idx === selectedIdx;
                                   const indices = row.pairIndices || [];
                                   const isPair = indices.length >= 2;
@@ -940,91 +951,120 @@ export default function MobileRiskReturnDashboard({
                                     : "";
                                   const pairColor = pairColorMap[row.pairKey || "1-2"] || PAIR_COLOR_PALETTE[0];
                                   return (
-                                    <tr
-                                      key={`mob-mix-${row.pairKey || "1-2"}-${row.w1}-${row.w2}`}
-                                      onClick={() => handleSelectMix(idx)}
-                                      className={`group cursor-pointer transition-colors opacity-0 animate-row-fade stagger-${(visibleIdx % 9) + 1} ${
+                                    <div
+                                      key={`mob-mix-name-${row.pairKey || "1-2"}-${row.w1}-${row.w2}`}
+                                      data-stock-tooltip-trigger="true"
+                                      onClick={(e) => {
+                                        handleSelectMix(idx);
+                                        if (!setHoveredStockTooltip) return;
+                                        const rect = e.currentTarget.getBoundingClientRect();
+                                        if (isPair) {
+                                          const i0 = indices[0];
+                                          const i1 = indices[1];
+                                          showMobileStockTooltip({
+                                            pair: [
+                                              {
+                                                name: formatDisplayName(resultData.mixAssetNames?.[i0] || leftLabel),
+                                                code: analyzedTargetCodes[i0] || "",
+                                                isDom: Boolean(analyzedTargetDoms[i0]),
+                                              },
+                                              {
+                                                name: formatDisplayName(resultData.mixAssetNames?.[i1] || rightLabel),
+                                                code: analyzedTargetCodes[i1] || "",
+                                                isDom: Boolean(analyzedTargetDoms[i1]),
+                                              },
+                                            ],
+                                            top: rect.top,
+                                            left: rect.left,
+                                          });
+                                        } else {
+                                          showMobileStockTooltip({
+                                            name: formatDisplayName(resultData.mixAssetNames?.[0] || leftLabel),
+                                            code: analyzedTargetCodes[0] || "",
+                                            isDomestic: Boolean(analyzedTargetDoms[0]),
+                                            top: rect.top,
+                                            left: rect.left,
+                                          });
+                                        }
+                                      }}
+                                      className={`h-[38px] px-2 flex items-center cursor-pointer transition-colors opacity-0 animate-row-fade stagger-${(visibleIdx % 9) + 1} ${
                                         active
                                           ? "bg-sky-50 font-extrabold text-sky-950"
-                                          : "hover:bg-slate-50 text-slate-700"
+                                          : "bg-white hover:bg-slate-50 text-slate-700"
                                       }`}
                                     >
-                                      <td
-                                        data-stock-tooltip-trigger="true"
-                                        onClick={(e) => {
-                                          if (!setHoveredStockTooltip) return;
-                                          const rect = e.currentTarget.getBoundingClientRect();
-                                          if (isPair) {
-                                            const i0 = indices[0];
-                                            const i1 = indices[1];
-                                            showMobileStockTooltip({
-                                              pair: [
-                                                {
-                                                  name: formatDisplayName(resultData.mixAssetNames?.[i0] || leftLabel),
-                                                  code: analyzedTargetCodes[i0] || "",
-                                                  isDom: Boolean(analyzedTargetDoms[i0]),
-                                                },
-                                                {
-                                                  name: formatDisplayName(resultData.mixAssetNames?.[i1] || rightLabel),
-                                                  code: analyzedTargetCodes[i1] || "",
-                                                  isDom: Boolean(analyzedTargetDoms[i1]),
-                                                },
-                                              ],
-                                              top: rect.top,
-                                              left: rect.left,
-                                            });
-                                          } else {
-                                            showMobileStockTooltip({
-                                              name: formatDisplayName(resultData.mixAssetNames?.[0] || leftLabel),
-                                              code: analyzedTargetCodes[0] || "",
-                                              isDomestic: Boolean(analyzedTargetDoms[0]),
-                                              top: rect.top,
-                                              left: rect.left,
-                                            });
-                                          }
-                                        }}
-                                        className={`py-2.5 px-2 w-[132px] min-w-[132px] max-w-[132px] sticky left-0 z-10 border-r border-slate-100 transition-colors ${
-                                          active ? "bg-sky-50" : "bg-white group-hover:bg-slate-50"
-                                        }`}
-                                      >
-                                        {isPair ? (
-                                          <div className="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 text-[11px] font-bold">
-                                            <span className="truncate text-center" style={{ color: pairColor }} title={leftLabel}>
-                                              {leftLabel}
-                                            </span>
-                                            <span className="text-slate-400">:</span>
-                                            <span className="truncate text-center" style={{ color: pairColor }} title={rightLabel}>
-                                              {rightLabel}
-                                            </span>
-                                          </div>
-                                        ) : (
-                                          <div className="w-full truncate text-center text-[11px] font-bold" style={{ color: pairColor }} title={leftLabel}>
+                                      {isPair ? (
+                                        <div className="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 text-[11px] font-bold">
+                                          <span className="truncate text-center" style={{ color: pairColor }} title={leftLabel}>
                                             {leftLabel}
-                                          </div>
-                                        )}
-                                      </td>
-                                      <td className="py-2.5 px-2.5 text-center font-bold whitespace-nowrap text-[11px]" style={{ color: pairColor }}>
-                                        {isPair ? `${row.w1} : ${row.w2}` : "100"}
-                                      </td>
-                                      <td
-                                        className={`py-2.5 px-3 text-center font-bold whitespace-nowrap ${
-                                          row.cagr >= 0 ? "text-rose-600" : "text-blue-600"
+                                          </span>
+                                          <span className="text-slate-400">:</span>
+                                          <span className="truncate text-center" style={{ color: pairColor }} title={rightLabel}>
+                                            {rightLabel}
+                                          </span>
+                                        </div>
+                                      ) : (
+                                        <div className="w-full truncate text-center text-[11px] font-bold" style={{ color: pairColor }} title={leftLabel}>
+                                          {leftLabel}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              {/* 우측 가로 스크롤 컬럼 (비중 ~ 최대낙폭) */}
+                              <div
+                                onScroll={(e) => {
+                                  setHoveredStockTooltip?.(null);
+                                  if (tableHeaderScrollRef.current) {
+                                    tableHeaderScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+                                  }
+                                }}
+                                className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain mobile-hidden-scrollbar"
+                              >
+                                <div
+                                  className="divide-y divide-slate-100 tabular-nums"
+                                  style={{ width: "364px" }}
+                                >
+                                  {visibleMixEntries.map(({ row, idx }, visibleIdx) => {
+                                    const active = idx === selectedIdx;
+                                    const indices = row.pairIndices || [];
+                                    const isPair = indices.length >= 2;
+                                    const pairColor = pairColorMap[row.pairKey || "1-2"] || PAIR_COLOR_PALETTE[0];
+                                    return (
+                                      <div
+                                        key={`mob-mix-val-${row.pairKey || "1-2"}-${row.w1}-${row.w2}`}
+                                        onClick={() => handleSelectMix(idx)}
+                                        className={`h-[38px] flex items-center text-xs cursor-pointer transition-colors opacity-0 animate-row-fade stagger-${(visibleIdx % 9) + 1} ${
+                                          active
+                                            ? "bg-sky-50 font-extrabold text-sky-950"
+                                            : "hover:bg-slate-50 text-slate-700"
                                         }`}
                                       >
-                                        {row.cagr > 0 ? `+${row.cagr}%` : `${row.cagr}%`}
-                                      </td>
-                                      <td className="py-2.5 px-3 text-center font-bold whitespace-nowrap">
-                                        {row.volatility}%
-                                      </td>
-                                      <td className="py-2.5 px-3 text-center font-bold text-blue-600 whitespace-nowrap">
-                                        {row.mdd}%
-                                      </td>
-                                    </tr>
-                                  );
-                                })
-                              )}
-                            </tbody>
-                          </table>
+                                        <div className="w-[76px] shrink-0 px-1.5 text-center font-bold whitespace-nowrap text-[11px]" style={{ color: pairColor }}>
+                                          {isPair ? `${row.w1} : ${row.w2}` : "100"}
+                                        </div>
+                                        <div
+                                          className={`w-[96px] shrink-0 px-1.5 text-center font-bold whitespace-nowrap ${
+                                            row.cagr >= 0 ? "text-rose-600" : "text-blue-600"
+                                          }`}
+                                        >
+                                          {row.cagr > 0 ? `+${row.cagr}%` : `${row.cagr}%`}
+                                        </div>
+                                        <div className="w-[96px] shrink-0 px-1.5 text-center font-bold whitespace-nowrap">
+                                          {row.volatility}%
+                                        </div>
+                                        <div className="w-[96px] shrink-0 px-1.5 text-center font-bold text-blue-600 whitespace-nowrap">
+                                          {row.mdd}%
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
