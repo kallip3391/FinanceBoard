@@ -1746,7 +1746,7 @@ export default function HoldingsPage() {
                             onClick={() => handlePaceModeChange("all")}
                             className={`px-1.5 py-0.5 rounded transition-all cursor-pointer ${
                               goalPaceMode === "all"
-                                ? "bg-white text-blue-600 shadow-2xs font-extrabold"
+                                ? "bg-blue-600 text-white shadow-2xs font-extrabold"
                                 : "text-slate-500 hover:text-slate-800"
                             }`}
                             title="투자 시작일(0원)부터 현재까지 전체 기간 평균 증가 속도"
@@ -1758,7 +1758,7 @@ export default function HoldingsPage() {
                             onClick={() => handlePaceModeChange("1y")}
                             className={`px-1.5 py-0.5 rounded transition-all cursor-pointer ${
                               goalPaceMode === "1y"
-                                ? "bg-white text-blue-600 shadow-2xs font-extrabold"
+                                ? "bg-blue-600 text-white shadow-2xs font-extrabold"
                                 : "text-slate-500 hover:text-slate-800"
                             }`}
                             title="최근 1년 동안의 실제 자산 증가 속도"
@@ -2136,7 +2136,7 @@ export default function HoldingsPage() {
               onClick={() => setStockViewMode("card")}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 stockViewMode === 'card' 
-                  ? 'bg-white text-slate-800 shadow-xs' 
+                  ? 'bg-sky-600 text-white shadow-xs' 
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -2147,7 +2147,7 @@ export default function HoldingsPage() {
               onClick={() => setStockViewMode("table")}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 stockViewMode === 'table' 
-                  ? 'bg-white text-slate-800 shadow-xs' 
+                  ? 'bg-amber-500 text-white shadow-xs' 
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -2187,7 +2187,7 @@ export default function HoldingsPage() {
                   setCurrentStockPage(1);
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  currencyFilter === "ALL" ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                  currencyFilter === "ALL" ? 'bg-indigo-500 text-white shadow-xs' : 'text-slate-500 hover:text-indigo-600'
                 }`}
               >
                 전체
