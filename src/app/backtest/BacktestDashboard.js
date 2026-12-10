@@ -47,20 +47,6 @@ function SmoothRechartsTooltip({ active, payload, render }) {
   );
 }
 
-// 통화 기호(₩) 없이 단위를 붙여주는 헬퍼 (KPI 카드 내부 간결한 표기용)
-const formatCleanWon = (val) => {
-  if (val == null || isNaN(val)) return "0";
-  const num = Math.round(val);
-  if (num === 0) return "0";
-  if (Math.abs(num) >= 100000000) {
-    return `${(num / 100000000).toFixed(2)}억`;
-  }
-  if (Math.abs(num) >= 10000) {
-    return `${(num / 10000).toLocaleString()}만`;
-  }
-  return num.toLocaleString();
-};
-
 // 원 단위 정확한 금액 표기 헬퍼 (예: 256,123,456원)
 const formatExactWon = (val) => {
   if (val == null || isNaN(val)) return "0원";
@@ -266,9 +252,9 @@ const BacktestDashboard = memo(function BacktestDashboard({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             
             {/* ① 최종 자산 (누적수익률) */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 py-3.5 px-4 shadow-xs flex flex-col justify-between hover:border-slate-300 transition-colors h-[162px] min-h-[162px] max-h-[162px] shrink-0 animate-card-entrance relative hover:z-30">
+            <div className="bg-white rounded-2xl border border-slate-200/80 py-3 px-4 shadow-xs flex flex-col justify-between hover:border-slate-300 transition-colors h-[162px] min-h-[162px] max-h-[162px] shrink-0 animate-card-entrance relative hover:z-30">
               <div>
-                <div className="flex items-center justify-between text-slate-500 mb-1.5">
+                <div className="flex items-center justify-between text-slate-500 mb-1">
                   <span className="text-xs font-bold text-slate-600 tracking-tight">① 최종 자산 (누적수익률)</span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-200/80">
                     원화 합산
@@ -295,65 +281,67 @@ const BacktestDashboard = memo(function BacktestDashboard({
                       <div className="absolute top-full right-6 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
                     </div>
                   </div>
-                  <div className={`text-xs sm:text-sm font-bold tracking-tight ${(summary?.totalReturnRate ?? summary?.totalReturn ?? 0) >= 0 ? "text-rose-500" : "text-blue-500"}`}>
-                    (
-                    <AnimatedRollingNumber
-                      value={summary?.totalReturnRate ?? summary?.totalReturn}
-                      decimals={1}
-                      showSign={true}
-                      suffix="%"
-                    />
-                    )
+                  <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                    <span className="text-[11px] font-bold text-slate-700">
+                      원금 : <strong className="text-indigo-600 font-bold tabular-nums">
+                        <AnimatedRollingNumber
+                          value={summary?.investedCapital}
+                          formatFn={(val) => formatExactWon(val)}
+                        />
+                      </strong>
+                    </span>
+                    <div className={`text-xs sm:text-sm font-bold tracking-tight shrink-0 ${(summary?.totalReturnRate ?? summary?.totalReturn ?? 0) >= 0 ? "text-rose-500" : "text-blue-500"}`}>
+                      (
+                      <AnimatedRollingNumber
+                        value={summary?.totalReturnRate ?? summary?.totalReturn}
+                        decimals={1}
+                        showSign={true}
+                        suffix="%"
+                      />
+                      )
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* 하단 국내 / 해외 (2줄) & 원금 */}
-              <div className="mt-2.5 pt-2 border-t border-slate-100 h-[46px] flex flex-col justify-center text-[11px] text-slate-500 font-medium space-y-1">
-                <div className="flex items-center justify-between">
-                  <span>
-                    국내: <strong className="text-slate-800 font-bold">
+              {/* 하단 국내 / 해외 (원화·외화 세로 배치) */}
+              <div className="mt-1.5 pt-1.5 border-t border-slate-100 min-h-[46px] flex flex-col justify-center text-[11px] text-slate-700 font-medium leading-tight space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-700 shrink-0">국내:</span>
+                  <strong className="text-blue-600 font-bold text-right tabular-nums">
+                    <AnimatedRollingNumber
+                      value={summary?.domesticWon ?? 0}
+                      formatFn={(val) => formatExactWon(val)}
+                    />
+                  </strong>
+                </div>
+                <div className="relative group flex items-start justify-between gap-2 w-full cursor-help">
+                  <span className="font-bold text-slate-700 shrink-0 hover:text-slate-900 transition-colors">해외:</span>
+                  <div className="flex flex-col items-end text-right tabular-nums transition-colors">
+                    <strong className="text-amber-500 font-bold">
                       <AnimatedRollingNumber
-                        value={summary?.domesticWon ?? 0}
+                        value={summary?.foreignWon ?? 0}
                         formatFn={(val) => formatExactWon(val)}
                       />
                     </strong>
-                  </span>
-                  <span>
-                    원금 : <strong className="text-slate-500 font-bold">
-                      <AnimatedRollingNumber
-                        value={summary?.investedCapital}
-                        formatFn={(val) => `${formatCleanWon(val)}원`}
-                      />
-                    </strong>
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="relative group inline-block cursor-help">
-                    <span className="hover:text-slate-800 transition-colors">
-                      해외: <strong className="text-slate-800 font-bold">
-                        <AnimatedRollingNumber
-                          value={summary?.foreignWon ?? 0}
-                          formatFn={(val) => formatExactWon(val)}
-                        />
-                      </strong>{" "}
+                    <span className="text-[10px] text-amber-500 font-semibold">
                       <AnimatedRollingNumber
                         value={summary?.foreignUsd}
                         formatFn={(val) => val != null ? `($${Math.round(val).toLocaleString()})` : "($0)"}
                       />
                     </span>
-                    {/* 마우스 호버 시 나타나는 환차익 다크 글래스모피즘 툴팁 */}
-                    <div className="absolute left-0 bottom-full mb-2 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/95 text-white text-xs font-bold shadow-2xl backdrop-blur-md border border-slate-700/80 pointer-events-none z-50 whitespace-nowrap opacity-0 invisible translate-y-1.5 scale-95 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:scale-100 transition-all duration-200 ease-out">
-                      <span className="text-indigo-400">환차익 :</span>
-                      <span className="text-white font-black">
-                        ${summary?.fxProfitUsd !== undefined ? Math.abs(summary.fxProfitUsd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
-                      </span>
-                      <span className="text-indigo-300">
-                        [{(summary?.fxImpactPct ?? 0) >= 0 ? `+${summary?.fxImpactPct ?? 0}%` : `${summary?.fxImpactPct ?? 0}%`}]
-                      </span>
-                      {/* 하단 툴팁 화살표 */}
-                      <div className="absolute top-full left-6 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
-                    </div>
+                  </div>
+                  {/* 마우스 호버 시 나타나는 환차익 다크 글래스모피즘 툴팁 */}
+                  <div className="absolute left-0 bottom-full mb-2 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/95 text-white text-xs font-bold shadow-2xl backdrop-blur-md border border-slate-700/80 pointer-events-none z-50 whitespace-nowrap opacity-0 invisible translate-y-1.5 scale-95 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:scale-100 transition-all duration-200 ease-out">
+                    <span className="text-indigo-400">환차익 :</span>
+                    <span className="text-white font-black">
+                      ${summary?.fxProfitUsd !== undefined ? Math.abs(summary.fxProfitUsd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
+                    </span>
+                    <span className="text-indigo-300">
+                      [{(summary?.fxImpactPct ?? 0) >= 0 ? `+${summary?.fxImpactPct ?? 0}%` : `${summary?.fxImpactPct ?? 0}%`}]
+                    </span>
+                    {/* 하단 툴팁 화살표 */}
+                    <div className="absolute top-full left-6 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
                   </div>
                 </div>
               </div>

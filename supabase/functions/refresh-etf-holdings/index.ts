@@ -364,7 +364,7 @@ function parseCsvLine(line: string): string[] {
 
 function resolveDomesticProxyTicker(baseIndexName?: string, etfName?: string): string | null {
   const combined = `${baseIndexName || ""} ${etfName || ""}`;
-  if (/레버리지|인버스|곱버스|선물|커버드콜|타겟|프리미엄|trs|2x|3x|inverse|leverage|covered/i.test(combined)) {
+  if (/레버리지|인버스|곱버스|선물|커버드콜|액티브|타겟|프리미엄|trs|2x|3x|inverse|leverage|covered|active/i.test(combined)) {
     return null;
   }
   if (/s&p\s*500/i.test(combined)) return "SPY";

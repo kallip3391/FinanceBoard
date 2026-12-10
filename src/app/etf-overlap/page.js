@@ -64,7 +64,7 @@ const isUnsupportedNonEquityEtf = (code, name) =>
   NON_EQUITY_CODES.has(String(code || "").toUpperCase()) ||
   NON_EQUITY_NAME_RE.test(String(name || ""));
 
-const DOMESTIC_ETF_NAME_RE = /\b(KODEX|TIGER|ACE|RISE|KBSTAR|SOL|HANARO|ARIRANG|PLUS|KOSEF|TIMEFOLIO|KIWOOM|KOACT|WON|WOORI|1Q|BNK|FOCUS|TREX|UNICORN|VITA|TRUSTON|KCGI|HK|ETF|ETN)\b|마이다스|메리츠|히어로즈|에셋플러스|파워|마이티|다올|우리/i;
+const DOMESTIC_ETF_NAME_RE = /\b(KODEX|TIGER|ACE|RISE|KBSTAR|SOL|HANARO|ARIRANG|PLUS|KOSEF|TIMEFOLIO|TIME|KIWOOM|KOACT|WON|WOORI|1Q|BNK|FOCUS|TREX|UNICORN|VITA|TRUSTON|KCGI|HK|ETF|ETN)\b|마이다스|메리츠|히어로즈|에셋플러스|파워|마이티|다올|우리/i;
 
 const isIndividualStockItem = (item, isDom, displayName) => {
   const qt = String(item?.quoteType || "").toUpperCase();
@@ -252,7 +252,7 @@ export default function EtfOverlapPage() {
       top: rect ? rect.top + 8 : window.innerHeight - 100,
       left: rect ? rect.left + rect.width / 2 : window.innerWidth / 2
     });
-    const timer = setTimeout(() => setErrorMsg(""), 5000);
+    const timer = setTimeout(() => setErrorMsg(""), 2000);
     return () => clearTimeout(timer);
   }, [errorMsg]);
 
@@ -362,13 +362,19 @@ export default function EtfOverlapPage() {
       item.market === "KOSPI" ||
       item.market === "KOSDAQ"
     );
+    const stockTitle = rawCode && displayName !== rawCode ? `${displayName}(${rawCode})` : displayName;
+    if (/액티브|active/i.test(displayName)) {
+      setErrorMsg(`'${stockTitle}'은(는) 액티브 ETF로, ETF 구성종목 비교를 지원하지 않습니다.`);
+      setIsSearchOpen(false);
+      return;
+    }
     if (isIndividualStockItem(item, isDom, displayName)) {
-      setErrorMsg(`'${displayName}'은(는) 개별 종목으로, ETF 구성종목 비교를 지원하지 않습니다.`);
+      setErrorMsg(`'${stockTitle}'은(는) 개별 종목으로, ETF 구성종목 비교를 지원하지 않습니다.`);
       setIsSearchOpen(false);
       return;
     }
     if (isUnsupportedNonEquityEtf(rawCode, displayName)) {
-      setErrorMsg(`'${displayName}'은(는) 채권·원자재 등 비주식형 ETF로, 주식 구성종목 비교를 지원하지 않습니다.`);
+      setErrorMsg(`'${stockTitle}'은(는) 채권·원자재 등 비주식형 ETF로, 주식 구성종목 비교를 지원하지 않습니다.`);
       setIsSearchOpen(false);
       return;
     }
@@ -550,7 +556,7 @@ export default function EtfOverlapPage() {
           </div>
           <div>
             <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">
-              ETF 중복 종목 분석
+              ETF 중복종목 분석
             </h1>
             <p className="text-xs md:text-sm font-medium text-slate-500 mt-0.5">
               비교 대상 ETF(최대 3종목)의 전체 보유종목 중복 비중 및 상위 10개 핵심 공통종목 비교
@@ -1745,7 +1751,7 @@ export default function EtfOverlapPage() {
                     <thead className="text-slate-500 border-b border-slate-200 bg-slate-50/95 sticky top-0 z-10">
                       <tr>
                         <th className="py-2.5 px-2 text-center font-bold w-[6%]">순위</th>
-                        <th className="py-2.5 px-3 text-left font-bold w-[28%]">종목명 (티커)</th>
+                        <th className="py-2.5 px-3 text-center font-bold w-[28%]">종목명 (티커)</th>
                         {resultEtfs.map((e) => (
                           <th
                             key={e.code}
@@ -1776,7 +1782,13 @@ export default function EtfOverlapPage() {
                           <td className="py-2 px-3">
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="font-bold text-slate-800 truncate">{r.name}</span>
-                              <span className="text-[10.5px] font-mono font-bold text-slate-400 shrink-0">
+                              <span
+                                className={`text-[10.5px] font-mono font-bold shrink-0 ${
+                                  /^\d[0-9A-Z]{5}$/i.test(String(r.code || "")) || /[가-힣]/.test(String(r.code || ""))
+                                    ? "text-blue-600"
+                                    : "text-amber-600"
+                                }`}
+                              >
                                 {r.code}
                               </span>
                             </div>
@@ -1951,7 +1963,28 @@ export default function EtfOverlapPage() {
             }`}
           >
             <AlertCircle size={14} className="text-rose-400 shrink-0 mt-0.5" />
-            <span>{activeErrorPopup.message}</span>
+            <span>
+              {(() => {
+                const msg = String(activeErrorPopup.message || "");
+                const m = msg.match(/^'([^']+)'([\s\S]*)$/);
+                if (!m) return msg;
+                const stockLabel = m[1];
+                const matchedEtf = selectedEtfs.find(
+                  (e) => (e.name || e.code) === stockLabel || e.code === stockLabel
+                );
+                const isDomStock = matchedEtf
+                  ? Boolean(matchedEtf.isDom)
+                  : /[가-힣]/.test(stockLabel) || /^\d[0-9A-Z]{5}$/i.test(stockLabel);
+                return (
+                  <>
+                    <span className={`${isDomStock ? "text-blue-300" : "text-amber-300"} font-black`}>
+                      {stockLabel}
+                    </span>
+                    {m[2]}
+                  </>
+                );
+              })()}
+            </span>
             <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95" />
           </div>
         </div>,

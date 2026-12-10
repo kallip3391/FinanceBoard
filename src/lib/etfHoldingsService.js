@@ -204,8 +204,8 @@ async function getYahooCrumb() {
 
 function resolveDomesticProxyTicker(baseIndexName, etfName) {
   const combined = `${baseIndexName || ''} ${etfName || ''}`;
-  // 레버리지/인버스/선물/커버드콜/TRS 등 파생형은 단순 지수 복제로 대체하지 않음
-  if (/레버리지|인버스|곱버스|선물|커버드콜|타겟|프리미엄|trs|2x|3x|inverse|leverage|covered/i.test(combined)) {
+  // 레버리지/인버스/선물/커버드콜/액티브/TRS 등 파생·액티브형은 단순 지수 복제로 대체하지 않음
+  if (/레버리지|인버스|곱버스|선물|커버드콜|액티브|타겟|프리미엄|trs|2x|3x|inverse|leverage|covered|active/i.test(combined)) {
     return null;
   }
   if (/s&p\s*500/i.test(combined)) return 'SPY';

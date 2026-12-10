@@ -56,9 +56,9 @@ export default function Sidebar({ isOpen, onClose }) {
       sublinks: [
         { name: "백테스트", href: "/backtest", icon: <Layers size={14} /> },
         { name: "변동성 분석", href: "/volatility", icon: <Activity size={14} /> },
-        { name: "리스크 · 리턴", href: "/risk-return", icon: <Compass size={14} /> },
+        { name: "리스크 리턴", href: "/risk-return", icon: <Compass size={14} /> },
         {
-          name: "중복종목비교",
+          name: "중복종목 분석",
           href: "/etf-overlap",
           icon: (
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">

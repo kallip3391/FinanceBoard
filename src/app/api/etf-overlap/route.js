@@ -33,6 +33,9 @@ export async function POST(request) {
     const emptyEtf = etfResults.find(e => !e.holdings || e.holdings.length === 0);
     if (emptyEtf) {
       const label = emptyEtf.name || emptyEtf.code;
+      const code = String(emptyEtf.code || '').replace(/\.(KS|KQ)$/i, '').trim();
+      const stockTitle = code && label !== code ? `${label}(${code})` : label;
+      const isActiveEtf = /액티브|active/i.test(label);
       const isNonEquity = Boolean(
         emptyEtf.isBondOrNonEquity ||
         /bond|treasury|government|fixed income|credit|high yield|municipal|commodity|gold|silver|채권|국채|금현물|원자재/i.test(
@@ -41,11 +44,13 @@ export async function POST(request) {
       );
       return NextResponse.json(
         {
-          error: emptyEtf.isIndividualStock
-            ? `'${label}'은(는) 개별 종목으로, ETF 구성종목 비교를 지원하지 않습니다.`
+          error: isActiveEtf
+            ? `'${stockTitle}'은(는) 액티브 ETF로, ETF 구성종목 비교를 지원하지 않습니다.`
+            : emptyEtf.isIndividualStock
+            ? `'${stockTitle}'은(는) 개별 종목으로, ETF 구성종목 비교를 지원하지 않습니다.`
             : isNonEquity
-            ? `'${label}'은(는) 채권·원자재 등 비주식형 ETF로, 주식 구성종목 비교를 지원하지 않습니다.`
-            : `'${label}' ETF의 구성종목 데이터를 불러올 수 없습니다. (비주식형 ETF이거나 보유종목 데이터가 제공되지 않습니다.)`
+            ? `'${stockTitle}'은(는) 채권·원자재 등 비주식형 ETF로, 주식 구성종목 비교를 지원하지 않습니다.`
+            : `'${stockTitle}' ETF의 구성종목 데이터를 불러올 수 없습니다. (비주식형 ETF이거나 보유종목 데이터가 제공되지 않습니다.)`
         },
         { status: 400 }
       );

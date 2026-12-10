@@ -295,7 +295,7 @@ export default function MobileEtfOverlapDashboard({
                 </div>
                 <div className="min-w-0">
                   <h1 className="text-base font-extrabold text-slate-800 tracking-tight leading-tight truncate">
-                    ETF 중복 종목 분석
+                    ETF 중복종목 분석
                   </h1>
                   <span className="text-[11px] font-semibold text-slate-400 leading-[24px] block truncate">
                     비교 대상 ETF 보유종목 및 중복 비중 비교
