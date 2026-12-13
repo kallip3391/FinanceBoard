@@ -7,20 +7,25 @@ import { LayoutDashboard, List, TrendingUp, X, ChevronDown, ChevronRight, Sprout
 
 export default function Sidebar({ isOpen, onClose }) {
   const pathname = usePathname();
-  const [isTransactionsOpen, setIsTransactionsOpen] = useState(false);
-  const [isSettlementOpen, setIsSettlementOpen] = useState(false);
-  const [isAnalysisOpen, setIsAnalysisOpen] = useState(false);
+  const [openMenuKey, setOpenMenuKey] = useState(null);
 
   useEffect(() => {
+    let nextKey = null;
     if (pathname.startsWith('/transactions')) {
-      setTimeout(() => setIsTransactionsOpen(true), 0);
+      nextKey = 'transactions';
+    } else if (pathname === '/dividends' || pathname.startsWith('/trades') || pathname.startsWith('/settlement')) {
+      nextKey = 'settlement';
+    } else if (
+      pathname.startsWith('/volatility') ||
+      pathname.startsWith('/analysis') ||
+      pathname.startsWith('/backtest') ||
+      pathname.startsWith('/risk-return') ||
+      pathname.startsWith('/etf-overlap')
+    ) {
+      nextKey = 'analysis';
     }
-    if (pathname === '/dividends' || pathname.startsWith('/trades') || pathname.startsWith('/settlement')) {
-      setTimeout(() => setIsSettlementOpen(true), 0);
-    }
-    if (pathname.startsWith('/volatility') || pathname.startsWith('/analysis') || pathname.startsWith('/backtest') || pathname.startsWith('/risk-return') || pathname.startsWith('/etf-overlap')) {
-      setTimeout(() => setIsAnalysisOpen(true), 0);
-    }
+    const timer = setTimeout(() => setOpenMenuKey(nextKey), 0);
+    return () => clearTimeout(timer);
   }, [pathname]);
 
   const links = [
@@ -29,8 +34,8 @@ export default function Sidebar({ isOpen, onClose }) {
       name: "거래내역", 
       icon: <List size={20} />,
       key: "transactions",
-      isOpen: isTransactionsOpen,
-      toggle: () => setIsTransactionsOpen(!isTransactionsOpen),
+      isOpen: openMenuKey === "transactions",
+      toggle: () => setOpenMenuKey((prev) => (prev === "transactions" ? null : "transactions")),
       sublinks: [
         { name: "매매", href: "/transactions/trading", icon: <ArrowLeftRight size={14} /> },
         { name: "배당", href: "/transactions/dividends", icon: <Coins size={14} /> }
@@ -40,8 +45,8 @@ export default function Sidebar({ isOpen, onClose }) {
       name: "수익결산", 
       icon: <TrendingUp size={20} />,
       key: "settlement",
-      isOpen: isSettlementOpen,
-      toggle: () => setIsSettlementOpen(!isSettlementOpen),
+      isOpen: openMenuKey === "settlement",
+      toggle: () => setOpenMenuKey((prev) => (prev === "settlement" ? null : "settlement")),
       sublinks: [
         { name: "배당금 현황", href: "/dividends", icon: <Sprout size={14} /> },
         { name: "매매손익 현황", href: "/trades", icon: <Briefcase size={14} /> }
@@ -51,8 +56,8 @@ export default function Sidebar({ isOpen, onClose }) {
       name: "투자분석", 
       icon: <LineChart size={20} />,
       key: "analysis",
-      isOpen: isAnalysisOpen,
-      toggle: () => setIsAnalysisOpen(!isAnalysisOpen),
+      isOpen: openMenuKey === "analysis",
+      toggle: () => setOpenMenuKey((prev) => (prev === "analysis" ? null : "analysis")),
       sublinks: [
         { name: "백테스트", href: "/backtest", icon: <Layers size={14} /> },
         { name: "변동성 분석", href: "/volatility", icon: <Activity size={14} /> },
@@ -150,7 +155,10 @@ export default function Sidebar({ isOpen, onClose }) {
               <Link
                 href={link.href}
                 key={link.name}
-                onClick={onClose}
+                onClick={() => {
+                  setOpenMenuKey(null);
+                  onClose?.();
+                }}
                 className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
                   isActive
                     ? "bg-brand text-white shadow-md shadow-brand/30"
