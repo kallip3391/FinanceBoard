@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 
+export const dynamic = 'force-dynamic';
+
 /**
  * GET /api/stock-price?symbol=TSLA (또는 symbol=005930.KS)
  * 
@@ -37,7 +39,7 @@ export async function GET(request) {
       // 1순위: 네이버페이 증권 모바일 basic API
       try {
         const naverDomesticUrl = `https://m.stock.naver.com/front-api/v1/stock/${cleanCode}/basic`;
-        const res = await fetch(naverDomesticUrl, { headers: standardHeaders, next: { revalidate: 30 } });
+        const res = await fetch(naverDomesticUrl, { headers: standardHeaders, cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           const rawPrice = data?.now || data?.closePrice;
@@ -53,7 +55,7 @@ export async function GET(request) {
       // 2순위: 네이버 실시간 polling API
       try {
         const pollingUrl = `https://polling.finance.naver.com/api/realtime/domestic/stock/${cleanCode}`;
-        const res = await fetch(pollingUrl, { headers: standardHeaders, next: { revalidate: 30 } });
+        const res = await fetch(pollingUrl, { headers: standardHeaders, cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           const rawPrice = data?.result?.areas?.[0]?.datas?.[0]?.nv;
@@ -103,7 +105,7 @@ export async function GET(request) {
       const naverPrice = await Promise.any(
         candidateCodes.map(async (reutersCode) => {
           const naverForeignUrl = `https://api.stock.naver.com/stock/${reutersCode}/basic`;
-          const res = await fetch(naverForeignUrl, { headers: standardHeaders, next: { revalidate: 60 } });
+          const res = await fetch(naverForeignUrl, { headers: standardHeaders, cache: 'no-store' });
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
           }
@@ -141,7 +143,7 @@ export async function GET(request) {
         const key = msKeys[i];
         try {
           const msUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${key}&symbols=${upperTicker}`;
-          const res = await fetch(msUrl, { next: { revalidate: 300 } });
+          const res = await fetch(msUrl, { cache: 'no-store' });
           if (res.ok) {
             const result = await res.json();
             const item = result?.data?.[0];

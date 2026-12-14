@@ -54,6 +54,7 @@ export function AssetProvider({ children }) {
   const calculateAssets = useCallback(async () => {
     if (authLoading) return;
     if (!user) {
+      MarketPriceManager.clearCache();
       setHoldings([]);
       setHoldingsByAccount({});
       setSummary({

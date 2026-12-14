@@ -10,6 +10,10 @@ class MarketPriceManager {
   static priceCache = new Map();
   static CACHE_EXPIRE_TIME = 1000 * 60 * 5; // 5분 캐시 유지
 
+  static clearCache() {
+    this.priceCache.clear();
+  }
+
   /**
    * 종목 코드를 기반으로 현재가를 조회합니다.
    * @param {string} symbol 종목 코드 (예: 'TSLA', '005930.KS')
