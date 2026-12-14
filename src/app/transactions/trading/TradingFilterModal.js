@@ -373,9 +373,9 @@ function TradingFilterModal({
               <label className="block text-xs font-black text-slate-600 tracking-tight ml-0.5">거래 구분</label>
               <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/70">
                 {[
-                  { val: '전체', label: '전체' },
-                  { val: '매수', label: '매수', dot: 'text-rose-500' },
-                  { val: '매도', label: '매도', dot: 'text-blue-500' },
+                  { val: '전체', label: '전체', color: 'bg-indigo-500' },
+                  { val: '매수', label: '매수', color: 'bg-rose-500', dot: 'text-rose-500' },
+                  { val: '매도', label: '매도', color: 'bg-blue-500', dot: 'text-blue-500' },
                 ].map(opt => {
                   const isActive = tempFilters.type === opt.val;
                   return (
@@ -385,7 +385,7 @@ function TradingFilterModal({
                       onClick={() => setTempFilters(prev => ({ ...prev, type: opt.val }))}
                       className={`py-2.5 rounded-xl text-xs transition-transform duration-75 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 min-h-[44px] ${
                         isActive
-                          ? 'bg-blue-600 text-white shadow-xs font-black'
+                          ? `${opt.color} text-white shadow-xs font-black`
                           : 'text-slate-500 hover:text-slate-700 font-bold'
                       }`}
                     >
@@ -402,10 +402,10 @@ function TradingFilterModal({
               <label className="block text-xs font-black text-slate-600 tracking-tight ml-0.5">시장 구분</label>
               <div className="grid grid-cols-4 gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/70">
                 {[
-                  { val: 'ALL', label: '전체' },
-                  { val: 'KRW', label: '국내', color: 'bg-blue-600', dot: 'text-blue-500' },
+                  { val: 'ALL', label: '전체', color: 'bg-indigo-500' },
+                  { val: 'KRW', label: '국내', color: 'bg-blue-500', dot: 'text-blue-500' },
                   { val: 'OVERSEAS', label: '해외', color: 'bg-amber-500', dot: 'text-amber-500' },
-                  { val: 'OTHER', label: '기타', color: 'bg-emerald-600', dot: 'text-emerald-500' },
+                  { val: 'OTHER', label: '기타', color: 'bg-emerald-500', dot: 'text-emerald-500' },
                 ].map(opt => {
                   const isActive = tempFilters.currencyFilter === opt.val;
                   return (

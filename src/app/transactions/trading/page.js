@@ -2479,7 +2479,7 @@ export default function TransactionsPage() {
                     setCurrentPage(1);
                   }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    tradeTypeFilter === "ALL" ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                    tradeTypeFilter === "ALL" ? 'bg-indigo-500 text-white shadow-xs' : 'text-slate-500 hover:text-indigo-600'
                   }`}
                 >
                   전체

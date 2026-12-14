@@ -2962,9 +2962,9 @@ export default function TransactionsPage() {
                   <label className="block text-xs font-black text-slate-600 tracking-tight ml-0.5">거래 구분</label>
                   <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/70">
                     {[
-                      { val: '전체', label: '전체' },
-                      { val: 'KRW', label: 'KRW (국내)', dot: 'text-blue-500' },
-                      { val: 'USD', label: 'USD (해외)', dot: 'text-amber-500' }
+                      { val: '전체', label: '전체', color: 'bg-indigo-500' },
+                      { val: 'KRW', label: 'KRW (국내)', color: 'bg-blue-500', dot: 'text-blue-500' },
+                      { val: 'USD', label: 'USD (해외)', color: 'bg-amber-500', dot: 'text-amber-500' }
                     ].map(opt => {
                       const isActive = tempFilters.type === opt.val;
                       return (
@@ -2974,7 +2974,7 @@ export default function TransactionsPage() {
                           onClick={() => setTempFilters(prev => ({ ...prev, type: opt.val }))}
                           className={`py-2.5 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 min-h-[44px] ${
                             isActive
-                              ? 'bg-indigo-600 text-white shadow-xs font-black'
+                              ? `${opt.color} text-white shadow-xs font-black`
                               : 'text-slate-500 hover:text-slate-700 font-bold'
                           }`}
                         >
