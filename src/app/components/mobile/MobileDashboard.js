@@ -243,7 +243,7 @@ export default function MobileDashboard() {
         legendOutsideCleanupRef.current();
         legendOutsideCleanupRef.current = null;
       }
-    }, 2000);
+    }, 1000);
   };
 
   useEffect(() => {
@@ -429,7 +429,7 @@ export default function MobileDashboard() {
                           top: Math.max(56, rect.top - 6),
                           left: alignRight
                             ? Math.min(window.innerWidth - 12, rect.right)
-                            : Math.max(12, rect.left),
+                            : "50%",
                         });
                       }}
                       className={`flex items-center justify-between gap-1 min-w-0 py-0.5 cursor-pointer active:scale-[0.97] transition-transform opacity-0 animate-feed-lift stagger-${Math.min(rowIdx + 3, 20)}`}
@@ -851,7 +851,7 @@ export default function MobileDashboard() {
       {isClient && isLegendTooltipOpen && activeLegendTooltip && createPortal(
         <div
           className={`fixed z-[9999] pointer-events-none -translate-y-full pb-2 w-max max-w-[calc(100vw-24px)] ${
-            activeLegendTooltip.alignRight ? "-translate-x-full" : ""
+            activeLegendTooltip.alignRight ? "-translate-x-full" : "-translate-x-1/2"
           }`}
           style={{
             top: activeLegendTooltip.top,
@@ -861,7 +861,7 @@ export default function MobileDashboard() {
           <div
             key={activeLegendTooltip.id || activeLegendTooltip.name}
             style={{
-              transformOrigin: activeLegendTooltip.alignRight ? "bottom right" : "bottom left",
+              transformOrigin: activeLegendTooltip.alignRight ? "bottom right" : "bottom center",
             }}
             className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 ${
               isLegendTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
@@ -896,7 +896,7 @@ export default function MobileDashboard() {
             )}
             <div
               className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${
-                activeLegendTooltip.alignRight ? "right-4" : "left-4"
+                activeLegendTooltip.alignRight ? "right-5" : "left-1/2 -translate-x-1/2"
               }`}
             />
           </div>
