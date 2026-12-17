@@ -6,10 +6,10 @@ const corsHeaders = {
 };
 
 const MARKETSTACK_URL = "https://api.marketstack.com/v1/eod";
-const BASE_STOCK = "https://apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService";
-const BASE_PRODUCT = "https://apis.data.go.kr/1160100/service/GetSecuritiesProductInfoService";
-// 💡 공공데이터포털 공식 최신 V2 엔드포인트 적용
-const BASE_GENERAL_V2 = "https://apis.data.go.kr/1160100/GetGeneralProductInfoService_V2";
+const BASE_STOCK = "https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3";
+const BASE_PRODUCT = "https://apis.data.go.kr/1160100/GetSecuritiesProductInfoService_V3";
+// 💡 공공데이터포털 공식 최신 V3 엔드포인트 적용
+const BASE_GENERAL_V3 = "https://apis.data.go.kr/1160100/GetGeneralProductInfoService_V3";
 
 // KRX 금현물 대표 종목코드 (금 99.99% 1kg: 04020000, 미니금 100g: 04020100)
 const GOLD_SPOT_CODES = ["04020000", "04020100"];
@@ -263,11 +263,11 @@ Deno.serve(async (req) => {
               priceList = await fetchGoldPriceFromPublic(PUB_KEY!, beginBasDt, cleanCode);
             } else {
               // 2. 일반 주식 조회
-              priceList = await fetchFromPublic(`${BASE_STOCK}/getStockPriceInfo`, PUB_KEY!, beginBasDt, cleanCode);
+              priceList = await fetchFromPublic(`${BASE_STOCK}/getStockPriceInfo_V3`, PUB_KEY!, beginBasDt, cleanCode);
 
               // 3. 없으면 ETF / ETN / ELW 순으로 조회
               if (priceList.length === 0) {
-                for (const apiName of ["getETFPriceInfo", "getETNPriceInfo", "getELWPriceInfo"]) {
+                for (const apiName of ["getETFPriceInfo_V3", "getETNPriceInfo_V3", "getELWPriceInfo_V3"]) {
                   priceList = await fetchFromPublic(`${BASE_PRODUCT}/${apiName}`, PUB_KEY!, beginBasDt, cleanCode);
                   if (priceList.length > 0) break;
                 }
@@ -477,7 +477,7 @@ async function fetchForeignFromYahoo(ticker: string) {
 async function fetchGoldPriceFromPublic(key: string, beginYmd: string, code: string) {
   try {
     const targetCode = (code === "04020100" || code.includes("100g")) ? "04020100" : "04020000";
-    const url = `${BASE_GENERAL_V2}/getGoldPriceInfo_V2?serviceKey=${key}&resultType=json&beginBasDt=${beginYmd}&numOfRows=100`;
+    const url = `${BASE_GENERAL_V3}/getGoldPriceInfo_V3?serviceKey=${key}&resultType=json&beginBasDt=${beginYmd}&numOfRows=100`;
     
     const res = await fetch(url, {
       headers: {

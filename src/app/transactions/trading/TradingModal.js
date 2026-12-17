@@ -850,7 +850,7 @@ function TradingModal({
                           setFocusedStockIndex(-1);
                         }
                       }}
-                      className="w-full h-12 pl-4 pr-10 rounded-2xl border border-slate-200 focus:outline-none focus:border-blue-500 font-extrabold text-slate-800 text-sm bg-slate-50/70 focus:bg-white shadow-xs transition-all placeholder:text-slate-400 placeholder:font-medium placeholder:text-xs"
+                      className="mobile-xs-input w-full h-12 pl-4 pr-10 rounded-2xl border border-slate-200 focus:outline-none focus:border-blue-500 font-bold text-slate-800 text-xs bg-slate-50/70 focus:bg-white shadow-xs transition-all placeholder:text-slate-400 placeholder:font-medium placeholder:text-xs"
                     />
                     <button
                       type="button"
@@ -880,14 +880,14 @@ function TradingModal({
                           <button
                             key={stock.security_id || stock.code}
                             type="button"
-                            className={`w-full px-4 py-3 text-left transition-colors flex items-center justify-between cursor-pointer ${
+                            className={`w-full px-3 py-2.5 text-left transition-colors flex items-center justify-between cursor-pointer ${
                               focusedStockIndex === index ? 'bg-blue-50 text-blue-600' : 'hover:bg-slate-50'
                             }`}
                             onMouseEnter={() => setFocusedStockIndex(index)}
                             onClick={() => handleSelectStock(stock)}
                           >
-                            <span className={`font-semibold text-sm leading-tight break-words truncate mr-2 ${focusedStockIndex === index ? 'text-blue-600' : 'text-slate-700'}`}>
-                              {stock.name} <span className={`text-[13px] font-medium tracking-tight ${focusedStockIndex === index ? 'text-blue-400' : 'text-slate-400'}`}>({stock.code})</span>
+                            <span className={`font-semibold text-xs leading-tight break-words truncate mr-2 ${focusedStockIndex === index ? 'text-blue-600' : 'text-slate-700'}`}>
+                              {stock.name} <span className={`text-[11px] font-medium tracking-tight ${focusedStockIndex === index ? 'text-blue-400' : 'text-slate-400'}`}>({stock.code})</span>
                             </span>
                             {(() => {
                               const itemType = getStockType(stock);
@@ -969,7 +969,7 @@ function TradingModal({
                       priceRef.current?.select();
                     }
                   }}
-                  className={`flex-1 bg-transparent outline-none text-right text-xs min-w-0 placeholder:text-slate-400 placeholder:font-medium placeholder:text-xs placeholder:text-right ${
+                  className={`mobile-xs-input flex-1 bg-transparent outline-none text-right text-xs min-w-0 placeholder:text-slate-400 placeholder:font-medium placeholder:text-xs placeholder:text-right ${
                     !formData.quantity || formData.quantity === '0' ? 'text-slate-400 font-medium' : 'text-slate-800 font-bold'
                   }`}
                 />
@@ -996,7 +996,7 @@ function TradingModal({
                       handleSubmit(e);
                     }
                   }}
-                  className={`flex-1 bg-transparent outline-none text-right text-xs min-w-0 placeholder:text-slate-400 placeholder:font-medium placeholder:text-xs placeholder:text-right ${
+                  className={`mobile-xs-input flex-1 bg-transparent outline-none text-right text-xs min-w-0 placeholder:text-slate-400 placeholder:font-medium placeholder:text-xs placeholder:text-right ${
                     !formData.price || formData.price === '0' ? 'text-slate-400 font-medium' : 'text-slate-800 font-bold'
                   }`}
                 />

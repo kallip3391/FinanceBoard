@@ -122,7 +122,7 @@ export async function GET(request) {
     try {
       const encodeParam = encodeURIComponent(q);
       const paramKey = is6Digits ? 'likeSrtnCd' : 'likeItmsNm';
-      const urlKrx = `https://apis.data.go.kr/1160100/service/GetKrxListedInfoService/getItemInfo?serviceKey=${SERVICE_KEY}&resultType=json&${paramKey}=${encodeParam}&numOfRows=15`;
+      const urlKrx = `https://apis.data.go.kr/1160100/GetKrxListedInfoService_V3/getItemInfo_V3?serviceKey=${SERVICE_KEY}&resultType=json&${paramKey}=${encodeParam}&numOfRows=15`;
       const res = await fetch(urlKrx);
       if (res.ok) {
         const data = await res.json();

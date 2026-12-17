@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 /**
  * GET /api/gold-price
  * 
- * 1. 우선순위 1: 공공데이터포털(금융위원회_일반상품시세정보) - getGoldPriceInfo_V2
+ * 1. 우선순위 1: 공공데이터포털(금융위원회_일반상품시세정보) - getGoldPriceInfo_V3
  * 2. 폴백(Fallback): 네이버페이 증권 모바일 API (M04020000: KRX 금 99.99 1Kg)
  * 
  * KRX 금현물 1g당 원화 시세(KRW/g), 전일대비 등락폭, 등락률, 기준일자 반환
@@ -17,7 +17,7 @@ export async function GET(request) {
   // 1. 공공데이터포털 API 시도
   if (SERVICE_KEY) {
     try {
-      const publicDataUrl = `https://apis.data.go.kr/1160100/GetGeneralProductInfoService_V2/getGoldPriceInfo_V2?serviceKey=${SERVICE_KEY}&resultType=json&numOfRows=10`;
+      const publicDataUrl = `https://apis.data.go.kr/1160100/GetGeneralProductInfoService_V3/getGoldPriceInfo_V3?serviceKey=${SERVICE_KEY}&resultType=json&numOfRows=10`;
       
       const res = await fetch(publicDataUrl, {
         headers: {

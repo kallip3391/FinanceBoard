@@ -44,11 +44,11 @@ export async function GET(request) {
 
         const urls = [];
         if (isCodeStr) {
-          urls.push(`https://apis.data.go.kr/1160100/service/GetKrxListedInfoService/getItemInfo?serviceKey=${SERVICE_KEY}&resultType=json&likeSrtnCd=${encodeParam}&numOfRows=50`);
-          urls.push(`https://apis.data.go.kr/1160100/service/GetSecuritiesProductInfoService/getETFPriceInfo?serviceKey=${SERVICE_KEY}&resultType=json&likeSrtnCd=${encodeParam}&numOfRows=50`);
+          urls.push(`https://apis.data.go.kr/1160100/GetKrxListedInfoService_V3/getItemInfo_V3?serviceKey=${SERVICE_KEY}&resultType=json&likeSrtnCd=${encodeParam}&numOfRows=50`);
+          urls.push(`https://apis.data.go.kr/1160100/GetSecuritiesProductInfoService_V3/getETFPriceInfo_V3?serviceKey=${SERVICE_KEY}&resultType=json&likeSrtnCd=${encodeParam}&numOfRows=50`);
         } else {
-          urls.push(`https://apis.data.go.kr/1160100/service/GetKrxListedInfoService/getItemInfo?serviceKey=${SERVICE_KEY}&resultType=json&likeItmsNm=${encodeParam}&numOfRows=50`);
-          urls.push(`https://apis.data.go.kr/1160100/service/GetSecuritiesProductInfoService/getETFPriceInfo?serviceKey=${SERVICE_KEY}&resultType=json&likeItmsNm=${encodeParam}&numOfRows=50`);
+          urls.push(`https://apis.data.go.kr/1160100/GetKrxListedInfoService_V3/getItemInfo_V3?serviceKey=${SERVICE_KEY}&resultType=json&likeItmsNm=${encodeParam}&numOfRows=50`);
+          urls.push(`https://apis.data.go.kr/1160100/GetSecuritiesProductInfoService_V3/getETFPriceInfo_V3?serviceKey=${SERVICE_KEY}&resultType=json&likeItmsNm=${encodeParam}&numOfRows=50`);
         }
 
         const responses = await Promise.all(urls.map(url => fetchPublicData(url)));

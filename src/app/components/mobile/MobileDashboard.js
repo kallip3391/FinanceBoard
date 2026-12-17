@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useRef, useSyncExternalStore } from "react";
+import React, { useState, useMemo, useRef, useEffect, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip } from "recharts";
-import { useAnimatedModal } from "@/hooks/useAnimatedModal";
+import { useAnimatedModal, useAnimatedDataModal } from "@/hooks/useAnimatedModal";
 
 const emptySubscribe = () => () => {};
 
@@ -198,6 +198,60 @@ export default function MobileDashboard() {
   const { mounted: isHoldingsMounted, isClosing: isHoldingsClosing } = useAnimatedModal(isHoldingsModalOpen);
   // 아코디언 펼침 상태 관리 (종목코드별 토글)
   const [expandedCodes, setExpandedCodes] = useState({});
+  // 자산구성비중 범례 종목명 팝업 상태
+  const [legendTooltip, setLegendTooltip] = useState(null);
+  const {
+    data: activeLegendTooltip,
+    isOpen: isLegendTooltipOpen,
+    isClosing: isLegendTooltipClosing,
+  } = useAnimatedDataModal(legendTooltip, 150);
+  const legendTooltipTimerRef = useRef(null);
+  const legendOutsideCleanupRef = useRef(null);
+
+  const showLegendTooltip = (payload) => {
+    if (legendTooltipTimerRef.current) clearTimeout(legendTooltipTimerRef.current);
+    if (legendOutsideCleanupRef.current) {
+      legendOutsideCleanupRef.current();
+      legendOutsideCleanupRef.current = null;
+    }
+    setLegendTooltip(payload);
+    const timer = setTimeout(() => {
+      const handleOutside = (e) => {
+        if (e.target.closest?.("[data-legend-tooltip-trigger]")) return;
+        setLegendTooltip(null);
+        if (legendTooltipTimerRef.current) {
+          clearTimeout(legendTooltipTimerRef.current);
+          legendTooltipTimerRef.current = null;
+        }
+        if (legendOutsideCleanupRef.current) {
+          legendOutsideCleanupRef.current();
+          legendOutsideCleanupRef.current = null;
+        }
+      };
+      document.addEventListener("mousedown", handleOutside);
+      document.addEventListener("touchstart", handleOutside);
+      legendOutsideCleanupRef.current = () => {
+        document.removeEventListener("mousedown", handleOutside);
+        document.removeEventListener("touchstart", handleOutside);
+      };
+    }, 0);
+    legendOutsideCleanupRef.current = () => clearTimeout(timer);
+    legendTooltipTimerRef.current = setTimeout(() => {
+      setLegendTooltip(null);
+      legendTooltipTimerRef.current = null;
+      if (legendOutsideCleanupRef.current) {
+        legendOutsideCleanupRef.current();
+        legendOutsideCleanupRef.current = null;
+      }
+    }, 2000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (legendTooltipTimerRef.current) clearTimeout(legendTooltipTimerRef.current);
+      if (legendOutsideCleanupRef.current) legendOutsideCleanupRef.current();
+    };
+  }, []);
 
   const handleOpenHoldingsModal = () => {
     setExpandedCodes({});
@@ -346,6 +400,7 @@ export default function MobileDashboard() {
               {/* 우: 범례 2열 (좌측: 종목명, 우측: 비중) - 위에서부터 순서대로 노출되는 animate-feed-lift 적용 */}
               <div 
                 key={`stock-legend-list-${holdings?.length || 0}`}
+                onScroll={() => setLegendTooltip(null)}
                 className="flex-1 grid grid-cols-2 gap-x-2 gap-y-1 content-start min-w-0" 
                 style={{ maxHeight: 130, overflowY: "auto" }}
               >
@@ -353,10 +408,31 @@ export default function MobileDashboard() {
                   const pct = total > 0 ? ((item.value / total) * 100).toFixed(1) : "0.0";
                   const title = item.name.includes(" (") ? item.name.split(" (")[0] : item.name;
                   const rowIdx = Math.floor(i / 2);
+                  const isDomestic =
+                    item.currency === "KRW" ||
+                    /^\d[0-9A-Z]{5}$/i.test(String(item.code || "")) ||
+                    /[가-힣]/.test(title);
                   return (
                     <div 
                       key={`legend-item-${item.code || item.name || i}`}
-                      className={`flex items-center justify-between gap-1 min-w-0 py-0.5 opacity-0 animate-feed-lift stagger-${Math.min(rowIdx + 3, 20)}`}
+                      data-legend-tooltip-trigger="true"
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const alignRight = i % 2 === 1;
+                        showLegendTooltip({
+                          id: `${item.code || item.name}-${i}-${Date.now()}`,
+                          name: title,
+                          code: item.code || "",
+                          isDomestic,
+                          isOtherGroup: item.name === "기타" && !item.code,
+                          alignRight,
+                          top: Math.max(56, rect.top - 6),
+                          left: alignRight
+                            ? Math.min(window.innerWidth - 12, rect.right)
+                            : Math.max(12, rect.left),
+                        });
+                      }}
+                      className={`flex items-center justify-between gap-1 min-w-0 py-0.5 cursor-pointer active:scale-[0.97] transition-transform opacity-0 animate-feed-lift stagger-${Math.min(rowIdx + 3, 20)}`}
                     >
                       <div className="flex items-center gap-1 min-w-0 flex-1">
                         <span
@@ -767,6 +843,62 @@ export default function MobileDashboard() {
               )}
             </div>
 
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {isClient && isLegendTooltipOpen && activeLegendTooltip && createPortal(
+        <div
+          className={`fixed z-[9999] pointer-events-none -translate-y-full pb-2 w-max max-w-[calc(100vw-24px)] ${
+            activeLegendTooltip.alignRight ? "-translate-x-full" : ""
+          }`}
+          style={{
+            top: activeLegendTooltip.top,
+            left: activeLegendTooltip.left,
+          }}
+        >
+          <div
+            key={activeLegendTooltip.id || activeLegendTooltip.name}
+            style={{
+              transformOrigin: activeLegendTooltip.alignRight ? "bottom right" : "bottom left",
+            }}
+            className={`relative bg-slate-900/95 text-white text-xs px-3 py-1.5 rounded-xl shadow-2xl backdrop-blur-md border border-slate-700/70 flex items-center gap-2 ${
+              isLegendTooltipClosing ? "animate-tooltip-out" : "animate-tooltip-in"
+            }`}
+          >
+            {activeLegendTooltip.isOtherGroup ? (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                기타
+              </span>
+            ) : (
+              <span
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                  activeLegendTooltip.isDomestic
+                    ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
+                    : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
+                }`}
+              >
+                {activeLegendTooltip.isDomestic ? "국내" : "해외"}
+              </span>
+            )}
+            <span className="font-bold text-white tracking-tight min-w-0 break-keep leading-snug">
+              {activeLegendTooltip.isOtherGroup ? "상위 10종목 외 기타 합산" : activeLegendTooltip.name}
+            </span>
+            {activeLegendTooltip.code && (
+              <span
+                className={`ml-auto box-content w-[8ch] text-center shrink-0 font-mono text-[10px] font-bold border-l border-slate-700/80 pl-2 ${
+                  activeLegendTooltip.isDomestic ? "text-blue-300" : "text-amber-300"
+                }`}
+              >
+                {String(activeLegendTooltip.code).toUpperCase()}
+              </span>
+            )}
+            <div
+              className={`absolute top-full -mt-[1px] w-0 h-0 border-x-4 border-x-transparent border-t-[5px] border-t-slate-900/95 ${
+                activeLegendTooltip.alignRight ? "right-4" : "left-4"
+              }`}
+            />
           </div>
         </div>,
         document.body

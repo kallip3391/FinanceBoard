@@ -510,7 +510,7 @@ input[class*="text-sm"][class*="placeholder:text-xs"]::placeholder {
 
 /* 모바일 브라우저 인풋 포커스 시 자동 화면 확대(Zoom-in) 방지 (16px 기준) */
 @media screen and (max-width: 768px) {
-  input,
+  input:not(.mobile-compact-input):not(.mobile-xs-input),
   select,
   textarea {
     font-size: 16px !important;
@@ -525,6 +525,11 @@ input[class*="text-sm"][class*="placeholder:text-xs"]::placeholder {
   /* 모바일 백테스트 검색창·비중 입력창 컴팩트 폰트 크기 */
   input.mobile-compact-input {
     font-size: 13px !important;
+  }
+
+  /* 모바일 거래/배당 등록 모달 입력창 컴팩트 폰트 크기 (placeholder text-xs 동일) */
+  input.mobile-xs-input {
+    font-size: 12px !important;
   }
 }
 
