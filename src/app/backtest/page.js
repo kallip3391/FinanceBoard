@@ -485,16 +485,17 @@ export default function BacktestPage() {
       return;
     }
 
-    // 평가금액 기준 비중 계산
-    const totalVal = holdings.reduce((sum, h) => sum + (h.evaluation_amount || 0), 0);
+    // 평가금액 기준 비중 계산 (상위 8개 기준 100% 정규화)
+    const topHoldings = holdings.slice(0, 8);
+    const getEvalAmt = (h) => Number(h.evaluationAmountKRW ?? h.evaluation_amount ?? 0);
+    const totalVal = topHoldings.reduce((sum, h) => sum + getEvalAmt(h), 0);
     if (totalVal <= 0) return;
 
-    const topHoldings = holdings.slice(0, 8); // 최대 상위 8개
     let allocated = 0;
 
     const loaded = topHoldings.map((h, i) => {
       const isLast = i === topHoldings.length - 1;
-      const rawPct = Math.round(((h.evaluation_amount || 0) / totalVal) * 100);
+      const rawPct = Math.round((getEvalAmt(h) / totalVal) * 100);
       const weight = isLast ? (100 - allocated) : rawPct;
       allocated += weight;
 

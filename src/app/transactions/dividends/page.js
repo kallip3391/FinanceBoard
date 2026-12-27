@@ -364,6 +364,7 @@ export default function TransactionsPage() {
 
     const isAnyModalOpen = isFilterMounted || isModalMounted || isStockMounted || isAccountMounted || alertMounted || deleteMounted || stockDeleteMounted || accountDeleteMounted;
 
+    let scrollTimer;
     if (isAnyModalOpen) {
       // 팝업 열림 시: 모바일 바닥 화면 스크롤 잠금 및 상단(top: 0) 고정하여 키보드 호출 시 바닥 밀림 원천 차단
       document.body.style.overflow = 'hidden';
@@ -379,13 +380,14 @@ export default function TransactionsPage() {
       document.body.style.position = '';
       document.body.style.width = '';
       document.body.style.top = '';
-      if (wasFixed || window.innerWidth < 768) {
+      if (wasFixed) {
         window.scrollTo(0, 0);
-        setTimeout(() => window.scrollTo(0, 0), 30);
+        scrollTimer = setTimeout(() => window.scrollTo(0, 0), 30);
       }
     }
 
     return () => {
+      if (scrollTimer) clearTimeout(scrollTimer);
       document.body.style.overflow = '';
       document.body.style.position = '';
       document.body.style.width = '';

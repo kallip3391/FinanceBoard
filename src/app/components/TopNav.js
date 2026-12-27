@@ -78,7 +78,7 @@ export default function TopNav({ onMenuClick }) {
                   </div>
                   <span className="text-xs md:text-sm font-bold whitespace-nowrap">{getDisplayName(user)}</span>
                 </div>
-                <button onClick={signOut} className="flex items-center gap-1 md:gap-2 bg-red-50 text-red-600 px-2 md:px-3 py-1.5 rounded-lg border border-red-100 hover:bg-red-200 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap">
+                <button onClick={() => signOut()} className="flex items-center gap-1 md:gap-2 bg-red-50 text-red-600 px-2 md:px-3 py-1.5 rounded-lg border border-red-100 hover:bg-red-200 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap">
                   <LogOut size={14} />
                   <span className="text-xs md:text-sm font-bold">로그아웃</span>
                 </button>

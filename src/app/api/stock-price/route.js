@@ -38,7 +38,7 @@ export async function GET(request) {
     if (isDomestic) {
       // 1순위: 네이버페이 증권 모바일 basic API
       try {
-        const naverDomesticUrl = `https://m.stock.naver.com/front-api/v1/stock/${cleanCode}/basic`;
+        const naverDomesticUrl = `https://m.stock.naver.com/front-api/v1/stock/${encodeURIComponent(cleanCode)}/basic`;
         const res = await fetch(naverDomesticUrl, { headers: standardHeaders, cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
@@ -54,7 +54,7 @@ export async function GET(request) {
 
       // 2순위: 네이버 실시간 polling API
       try {
-        const pollingUrl = `https://polling.finance.naver.com/api/realtime/domestic/stock/${cleanCode}`;
+        const pollingUrl = `https://polling.finance.naver.com/api/realtime/domestic/stock/${encodeURIComponent(cleanCode)}`;
         const res = await fetch(pollingUrl, { headers: standardHeaders, cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
@@ -104,7 +104,7 @@ export async function GET(request) {
     try {
       const naverPrice = await Promise.any(
         candidateCodes.map(async (reutersCode) => {
-          const naverForeignUrl = `https://api.stock.naver.com/stock/${reutersCode}/basic`;
+          const naverForeignUrl = `https://api.stock.naver.com/stock/${encodeURIComponent(reutersCode)}/basic`;
           const res = await fetch(naverForeignUrl, { headers: standardHeaders, cache: 'no-store' });
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
@@ -142,7 +142,7 @@ export async function GET(request) {
       for (let i = 0; i < msKeys.length; i++) {
         const key = msKeys[i];
         try {
-          const msUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${key}&symbols=${upperTicker}`;
+          const msUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${key}&symbols=${encodeURIComponent(upperTicker)}`;
           const res = await fetch(msUrl, { cache: 'no-store' });
           if (res.ok) {
             const result = await res.json();
@@ -162,7 +162,7 @@ export async function GET(request) {
     // 3순위 (비상용): 야후 파이낸스 차트 API
     // ──────────────────────────────────────────────
     try {
-      const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1m&range=1d`;
+      const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1m&range=1d`;
       const res = await fetch(yahooUrl, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'

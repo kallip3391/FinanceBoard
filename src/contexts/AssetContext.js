@@ -196,8 +196,11 @@ export function AssetProvider({ children }) {
           prev.foreignDividend = (prev.foreignDividend || 0) + (processed.foreignDividend || 0);
           
           const currentRate = exchangeRates[prev.currency.toUpperCase()] || 1;
-          prev.purchasePrice = prev.totalCostKRW / (prev.totalQuantity * currentRate);
-          prev.returnRate = prev.purchasePrice > 0 ? (((prev.currentPrice / prev.purchasePrice) - 1) * 100).toFixed(2) : "0.00";
+          prev.purchasePrice = prev.totalQuantity > 0 && currentRate > 0
+            ? prev.totalCostKRW / (prev.totalQuantity * currentRate)
+            : prev.purchasePrice;
+          const effectivePrice = prev.currentPrice ?? prev.purchasePrice;
+          prev.returnRate = prev.purchasePrice > 0 ? (((effectivePrice / prev.purchasePrice) - 1) * 100).toFixed(2) : "0.00";
           prev.totalReturnRate = prev.totalCostKRW > 0 ? (((prev.profitAmountKRW + prev.dividend) / prev.totalCostKRW) * 100).toFixed(2) : "0.00";
         }
 
@@ -303,6 +306,7 @@ export function AssetProvider({ children }) {
       setDomesticTransactions([]);
       setOverseasTransactions([]);
       setDividendTransactions([]);
+      setOtherTransactions([]);
       setIsTransactionsLoading(false);
       return;
     }

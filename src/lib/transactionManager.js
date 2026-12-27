@@ -683,8 +683,9 @@ export class TransactionManager {
     if (fromCurrency === toCurrency) return 1;
     
     try {
-      // 1. 미래 날짜 판정 (시간 제외 문자열 비교로 정확도 향상)
-      const todayStr = new Date().toISOString().split('T')[0];
+      // 1. 미래 날짜 판정 (KST 기준 문자열 비교로 자정~09시 오차 방지)
+      const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
+      const todayStr = kstNow.toISOString().split('T')[0];
       if (date > todayStr) {
         return await this.getLatestRateOnly(fromCurrency);
       }

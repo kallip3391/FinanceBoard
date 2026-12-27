@@ -60,7 +60,7 @@ export async function GET(request) {
                 volume: parseFloat(String(item.trqu || '0').replace(/,/g, '')) || 0,
                 tradingValue: parseFloat(String(item.trPrc || '0').replace(/,/g, '')) || 0
               };
-            });
+            }).sort((a, b) => b.rawDate.localeCompare(a.rawDate));
 
             // 사용자가 특정 종목(100g)을 요청했거나, 기본 대표 종목(1Kg) 선택
             let selected = parsedList[0];

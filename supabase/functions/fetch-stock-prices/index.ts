@@ -230,6 +230,9 @@ Deno.serve(async (req) => {
 
     // --- [SECTION B: 국내 종목 및 금현물 수집] ---
     if (!requestType || requestType === "KRW") {
+      if (!PUB_KEY) {
+        console.warn("⚠️ [국내/금현물] PUBLIC_DATA_SERVICE_KEY 환경변수가 설정되지 않아 건너뜁니다.");
+      } else {
       const krwStocks = securities.filter(s => s.currency === "KRW");
       const beginBasDt = krwDates[0].krwApiYmd.replace(/-/g, "");
       console.log(`\n🇰🇷 [국내/금현물] 최근 ${krwDates.length}일치 데이터 수집 시작 (시작일: ${beginBasDt})...`);
@@ -243,39 +246,37 @@ Deno.serve(async (req) => {
             const cleanCode = stock.code.trim();
             const upperCode = cleanCode.toUpperCase();
             const name = stock.name || "";
+            const isSixDigitKrx = /^\d{6}$/.test(cleanCode);
 
-            // 💡 다양한 종목코드('GOLD', '04020000' 등) 및 이름('금현물') 판별 강화
+            // 💡 다양한 종목코드('GOLD', '04020000' 등) 및 이름('금현물') 판별 강화 (6자리 KRX 일반 종목/ETF 오분류 방지)
             const isGoldSpot =
               GOLD_SPOT_CODES.includes(cleanCode) ||
               upperCode === "GOLD" ||
               upperCode === "KRX_GOLD" ||
-              name.includes("금현물") ||
-              (stock.sector === "원자재" && name.includes("금")) ||
-              stock.exchange_code === "OTHER" ||
-              stock.market_type === "OTHER" ||
               stock.type?.toUpperCase() === "GOLD" ||
-              stock.asset_type?.toUpperCase() === "GOLD";
+              stock.asset_type?.toUpperCase() === "GOLD" ||
+              (!isSixDigitKrx && (
+                name.includes("금현물") ||
+                (stock.sector === "원자재" && name.includes("금")) ||
+                stock.exchange_code === "OTHER" ||
+                stock.market_type === "OTHER"
+              ));
 
             let priceList: any[] = [];
 
             if (isGoldSpot) {
               // 1. KRX 금현물 전용 API 호출 (V2 엔드포인트 + 코드 자동 매핑)
-              priceList = await fetchGoldPriceFromPublic(PUB_KEY!, beginBasDt, cleanCode);
+              priceList = await fetchGoldPriceFromPublic(PUB_KEY, beginBasDt, cleanCode);
             } else {
               // 2. 일반 주식 조회
-              priceList = await fetchFromPublic(`${BASE_STOCK}/getStockPriceInfo_V3`, PUB_KEY!, beginBasDt, cleanCode);
+              priceList = await fetchFromPublic(`${BASE_STOCK}/getStockPriceInfo_V3`, PUB_KEY, beginBasDt, cleanCode);
 
               // 3. 없으면 ETF / ETN / ELW 순으로 조회
               if (priceList.length === 0) {
                 for (const apiName of ["getETFPriceInfo_V3", "getETNPriceInfo_V3", "getELWPriceInfo_V3"]) {
-                  priceList = await fetchFromPublic(`${BASE_PRODUCT}/${apiName}`, PUB_KEY!, beginBasDt, cleanCode);
+                  priceList = await fetchFromPublic(`${BASE_PRODUCT}/${apiName}`, PUB_KEY, beginBasDt, cleanCode);
                   if (priceList.length > 0) break;
                 }
-              }
-
-              // 4. 그래도 없으면 혹시 미분류 금현물일 수 있으므로 금현물 폴백 조회
-              if (priceList.length === 0) {
-                priceList = await fetchGoldPriceFromPublic(PUB_KEY!, beginBasDt, cleanCode);
               }
             }
 
@@ -302,6 +303,7 @@ Deno.serve(async (req) => {
           })
         );
       }
+      }
     }
 
     // --- [SECTION C: 보완 로직] ---
@@ -312,7 +314,7 @@ Deno.serve(async (req) => {
 
   } catch (error: any) {
     console.error("🚨 에러:", error.message);
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 });
 
@@ -609,7 +611,7 @@ async function fetchFromPublic(apiUrl: string, key: string, beginYmd: string, co
     const item = data.response?.body?.items?.item;
     const list = Array.isArray(item) ? item : (item ? [item] : []);
     return list
-      .filter((i: any) => i.srtnCd === code)
+      .filter((i: any) => String(i.srtnCd || "").replace(/^A/i, "") === code)
       .map((i: any) => {
         const rawDt = String(i.basDt);
         return {

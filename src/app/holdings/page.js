@@ -1015,10 +1015,11 @@ export default function HoldingsPage() {
     let sampledData = normalizedData;
 
     if (normalizedData.length >= 2) {
+      const startTime = new Date(normalizedData[0].date).getTime();
+      const endTime = new Date(normalizedData[normalizedData.length - 1].date).getTime();
+      if (!Number.isNaN(startTime) && !Number.isNaN(endTime)) {
       sampledData = [];
       const total = normalizedData.length;
-      const startTime = new Date(normalizedData[0].date).getTime();
-      const endTime = new Date(normalizedData[total - 1].date).getTime();
       const timespan = Math.max(endTime - startTime, 86400000);
 
       const seenDates = new Set();
@@ -1053,6 +1054,7 @@ export default function HoldingsPage() {
           eval: evalAmt,
           profitRate
         });
+      }
       }
     }
 

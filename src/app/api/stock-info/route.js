@@ -136,10 +136,10 @@ export async function GET(request) {
     }
 
     // 3. Fallback to Yahoo CHART API (v8)
-    if (!overseasOnly) {
+    if (!overseasOnly && code) {
       const symbols = [`${code}.KS`, `${code}.KQ`];
       for (const symbol of symbols) {
-        const chartUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1m&range=1d&region=KR&lang=ko-KR`;
+        const chartUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1m&range=1d&region=KR&lang=ko-KR`;
         try {
           const response = await fetch(chartUrl, { headers });
           if (response.ok) {
@@ -162,8 +162,8 @@ export async function GET(request) {
           console.error(`Error fetching chart for ${symbol}:`, err);
         }
       }
-    } else {
-      const chartUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${code}?interval=1m&range=1d`;
+    } else if (code) {
+      const chartUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(code)}?interval=1m&range=1d`;
       try {
         const response = await fetch(chartUrl, { headers });
         if (response.ok) {

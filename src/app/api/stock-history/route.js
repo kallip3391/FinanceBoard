@@ -46,7 +46,7 @@ export async function GET(request) {
       // 1. 국내 주식 네이버 일봉 차트
       try {
         const naverCount = period === '3y' ? 800 : 400;
-        const naverUrl = `https://fchart.stock.naver.com/sise.nhn?symbol=${cleanCode}&timeframe=day&count=${naverCount}&requestType=0`;
+        const naverUrl = `https://fchart.stock.naver.com/sise.nhn?symbol=${encodeURIComponent(cleanCode)}&timeframe=day&count=${naverCount}&requestType=0`;
         const res = await fetch(naverUrl, { headers: standardHeaders });
         if (res.ok) {
           const xmlText = await res.text();
@@ -88,7 +88,7 @@ export async function GET(request) {
 
       for (const reutersCode of candidateCodes) {
         try {
-          const chartUrl = `https://api.stock.naver.com/chart/foreign/item/${reutersCode}?periodType=dayCandle`;
+          const chartUrl = `https://api.stock.naver.com/chart/foreign/item/${encodeURIComponent(reutersCode)}?periodType=dayCandle`;
           const res = await fetch(chartUrl, { headers: standardHeaders });
           if (res.ok) {
             const list = await res.json();
@@ -139,7 +139,7 @@ export async function GET(request) {
 
       const tryYahoo = async (sym) => {
         try {
-          const url = `https://query1.finance.yahoo.com/v8/finance/chart/${sym}?range=${yahooRange}&interval=1d`;
+          const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${yahooRange}&interval=1d`;
           const res = await fetch(url, { headers: standardHeaders, next: { revalidate: 300 } });
           if (!res.ok) return null;
           const json = await res.json();

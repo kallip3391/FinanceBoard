@@ -332,7 +332,7 @@ function TradingModal({
     if (formYear && formYear.length === 4 && formMonth && formDay && formCurrency && formCurrency !== 'KRW') {
       const today = new Date();
       const inputDate = new Date(`${formYear}-${formMonth.padStart(2, '0')}-${formDay.padStart(2, '0')}`);
-      if (inputDate > today) return;
+      if (Number.isNaN(inputDate.getTime()) || inputDate > today) return;
 
       const dateStr = `${formYear}-${formMonth.padStart(2, '0')}-${formDay.padStart(2, '0')}`;
       TransactionManager.getExchangeRate(dateStr, formCurrency, 'KRW')

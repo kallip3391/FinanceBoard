@@ -156,14 +156,28 @@ function getPriceOnOrBefore(historyMap, targetDate, fallback = 100) {
 
 export async function POST(request) {
   try {
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: '잘못된 JSON 요청 형식입니다.' }, { status: 400 });
+    }
     let {
       portfolio = [],
       initialAmount = 10000000,
       monthlyContribution = 500000,
       period = '5y',
       rebalancing = 'quarterly'
-    } = body;
+    } = body || {};
+
+    initialAmount = Number(initialAmount);
+    monthlyContribution = Number(monthlyContribution);
+    if (!Number.isFinite(initialAmount) || initialAmount <= 0) {
+      return NextResponse.json({ error: '초기 투자금은 0보다 커야 합니다.' }, { status: 400 });
+    }
+    if (!Number.isFinite(monthlyContribution) || monthlyContribution < 0) {
+      return NextResponse.json({ error: '월 적립금은 0 이상이어야 합니다.' }, { status: 400 });
+    }
 
     if (!Array.isArray(portfolio) || portfolio.length === 0) {
       return NextResponse.json({ error: '포트폴리오 종목을 1개 이상 설정해 주세요.' }, { status: 400 });
@@ -387,11 +401,13 @@ export async function POST(request) {
     let lastFx = initialFx;
     const fixedFxBase = initialFx;
 
+    const isUsdAsset = (p) => p.currency === 'USD' || (p.currency !== 'KRW' && !p.symbol.endsWith('.KS') && !p.symbol.endsWith('.KQ'));
+
     portfolio.forEach(p => {
       const price = activePrices[p.symbol];
       const allocWon = initialAmount * (p.weight / 100);
 
-      if (p.currency === 'USD' || !p.symbol.endsWith('.KS')) {
+      if (isUsdAsset(p)) {
         // 해외: 원화 -> 달러 환전 매수
         const dollarAmount = allocWon / initialFx;
         shares[p.symbol] = dollarAmount / price;
@@ -422,6 +438,7 @@ export async function POST(request) {
 
     let lastMonth = startDate.slice(0, 7);
     let lastQuarter = Math.floor(parseInt(startDate.slice(5, 7), 10) / 3.1);
+    let lastYear = startDate.slice(0, 4);
 
     const portfolioDailyReturns = [];
     const spyDailyReturns = [];
@@ -480,7 +497,7 @@ export async function POST(request) {
           const price = activePrices[p.symbol];
           const allocWon = monthlyContribution * (p.weight / 100);
 
-          if (p.currency === 'USD' || !p.symbol.endsWith('.KS')) {
+          if (isUsdAsset(p)) {
             const dollarAmount = allocWon / lastFx;
             shares[p.symbol] += dollarAmount / price;
             fixedFxShares[p.symbol] += (allocWon / fixedFxBase) / price;
@@ -495,20 +512,18 @@ export async function POST(request) {
 
         const qqqPrice = activePrices.qqq;
         qqqShares += (monthlyContribution / lastFx) / qqqPrice;
-
-        lastMonth = curMonth;
       }
 
-      // B. 리밸런싱 실행 (분기별 / 연간)
+      // B. 리밸런싱 실행 (월별 / 분기별 / 연간)
       const isRebalanceDay = (rebalancing === 'quarterly' && curQuarter !== lastQuarter) ||
                              (rebalancing === 'monthly' && curMonth !== lastMonth) ||
-                             (rebalancing === 'annually' && currentYear !== chartSeries[chartSeries.length - 1]?.date.slice(0, 4));
+                             (rebalancing === 'annually' && currentYear !== lastYear);
 
       if (isRebalanceDay && rebalancing !== 'none' && chartSeries.length > 0) {
         let totalCurrentWon = 0;
         portfolio.forEach(p => {
           const price = activePrices[p.symbol];
-          const isUsd = p.currency === 'USD' || !p.symbol.endsWith('.KS');
+          const isUsd = isUsdAsset(p);
           const wonVal = isUsd ? (shares[p.symbol] * price * lastFx) : (shares[p.symbol] * price);
           totalCurrentWon += wonVal;
         });
@@ -517,7 +532,7 @@ export async function POST(request) {
         portfolio.forEach(p => {
           const price = activePrices[p.symbol];
           const targetWon = totalCurrentWon * (p.weight / 100);
-          const isUsd = p.currency === 'USD' || !p.symbol.endsWith('.KS');
+          const isUsd = isUsdAsset(p);
 
           if (isUsd) {
             shares[p.symbol] = (targetWon / lastFx) / price;
@@ -525,9 +540,11 @@ export async function POST(request) {
             shares[p.symbol] = targetWon / price;
           }
         });
-
-        lastQuarter = curQuarter;
       }
+
+      lastMonth = curMonth;
+      lastQuarter = curQuarter;
+      lastYear = currentYear;
 
       // C. 당일 총 자산 가치 계산
       let totalPortfolioWon = 0;
@@ -538,7 +555,7 @@ export async function POST(request) {
 
       portfolio.forEach(p => {
         const price = activePrices[p.symbol];
-        const isUsd = p.currency === 'USD' || !p.symbol.endsWith('.KS');
+        const isUsd = isUsdAsset(p);
 
         if (isUsd) {
           const usdVal = shares[p.symbol] * price;
