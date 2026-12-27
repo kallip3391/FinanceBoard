@@ -264,10 +264,7 @@ export default function MobileDashboard() {
   };
 
   const toggleExpand = (code) => {
-    setExpandedCodes((prev) => ({
-      ...prev,
-      [code]: !prev[code]
-    }));
+    setExpandedCodes((prev) => (prev[code] ? {} : { [code]: true }));
   };
 
   // 모달 상단바 드래그(쓸어내려 닫기) 핸들러

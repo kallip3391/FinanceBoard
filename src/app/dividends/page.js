@@ -1299,7 +1299,7 @@ export default function DividendsPage() {
                         <div key={`annual-month-group-${m.mStr}`} className="space-y-2.5">
                           {/* 월 구분 헤더 바 (합계 항목부터 순서대로 stagger 효과 적용) */}
                           <div 
-                            className={`flex justify-between items-center bg-slate-100/90 px-4 py-2.5 rounded-2xl border border-slate-200/80 sticky top-0 z-10 backdrop-blur-md shadow-2xs opacity-0 animate-feed-lift stagger-${headerStagger}`}
+                            className={`flex justify-between items-center bg-slate-100/90 px-4 py-2.5 rounded-2xl border border-slate-200/80 shadow-2xs opacity-0 animate-feed-lift stagger-${headerStagger}`}
                           >
                             <div className="flex items-center gap-2">
                               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
